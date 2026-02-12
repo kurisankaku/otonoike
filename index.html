@@ -1,0 +1,2690 @@
+<!DOCTYPE html>
+<html lang="ja">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>おとのいけ - Oto no Ike</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+            background-color: #000510;
+            /* 深海・宇宙のような濃紺 */
+            touch-action: none;
+            /* iOSでのスクロール防止 */
+            font-family: "Hiragino Maru Gothic Pro", "Round", sans-serif;
+            user-select: none;
+        }
+
+        /* キャンバス用コンテナ */
+        #canvas-container {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            z-index: 1;
+        }
+
+        /* 隠し操作エリア（先生用） */
+        .hidden-control {
+            position: absolute;
+            width: 80px;
+            height: 80px;
+            z-index: 10;
+            opacity: 0;
+        }
+
+        #btn-reset {
+            top: 0;
+            left: 0;
+        }
+
+        #btn-finale {
+            bottom: 0;
+            right: 0;
+        }
+
+        /* マイク切り替えボタン（左下） */
+        #btn-mic-toggle {
+            position: absolute;
+            bottom: 20px;
+            left: 20px;
+            width: 60px;
+            height: 60px;
+            background-color: rgba(0, 0, 0, 0.5);
+            border: 2px solid #4facfe;
+            border-radius: 50%;
+            z-index: 15;
+            display: none;
+            /* スタート前は隠す */
+            justify-content: center;
+            align-items: center;
+            cursor: pointer;
+            transition: all 0.3s;
+        }
+
+        #btn-mic-toggle.active {
+            background-color: #4facfe;
+            box-shadow: 0 0 15px #4facfe;
+        }
+
+        #btn-mic-toggle svg {
+            width: 30px;
+            height: 30px;
+            fill: white;
+        }
+
+        /* スタート画面のオーバーレイ */
+        #start-overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 5, 16, 0.9);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 20;
+            color: white;
+            transition: opacity 0.5s;
+        }
+
+        .start-btn {
+            background: linear-gradient(135deg, #4facfe 0%, #00f2fe 100%);
+            border: none;
+            padding: 20px 40px;
+            border-radius: 50px;
+            font-size: 24px;
+            font-weight: bold;
+            color: #fff;
+            box-shadow: 0 0 20px rgba(79, 172, 254, 0.6);
+            cursor: pointer;
+            animation: pulse 2s infinite;
+        }
+
+        .instruction {
+            margin-top: 20px;
+            font-size: 16px;
+            opacity: 0.8;
+        }
+
+        @keyframes pulse {
+            0% {
+                transform: scale(1);
+            }
+
+            50% {
+                transform: scale(1.05);
+            }
+
+            100% {
+                transform: scale(1);
+            }
+        }
+
+        /* メッセージ表示エリア */
+        #message-area {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            pointer-events: none;
+            color: rgba(255, 255, 255, 0.8);
+            font-size: 24px;
+            font-weight: bold;
+            text-shadow: 0 0 10px rgba(255, 255, 255, 0.5);
+            z-index: 5;
+            display: none;
+        }
+
+        /* 呼ぶボタン（中央下） */
+        #btn-summon {
+            position: absolute;
+            bottom: 40px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 80px;
+            height: 80px;
+            background-color: rgba(255, 255, 255, 0.1);
+            border: 2px solid rgba(255, 255, 255, 0.6);
+            border-radius: 50%;
+            z-index: 15;
+            display: none;
+            /* スタート前は隠す */
+            justify-content: center;
+            align-items: center;
+            cursor: pointer;
+            transition: all 0.3s;
+            backdrop-filter: blur(5px);
+        }
+
+        #btn-summon.listening {
+            background-color: rgba(255, 80, 80, 0.2);
+            border-color: #ff8080;
+            box-shadow: 0 0 20px rgba(255, 50, 50, 0.4);
+            animation: pulse-red 2s infinite;
+        }
+
+        #btn-summon::after {
+            content: '';
+            width: 40px;
+            height: 40px;
+            background-color: rgba(255, 255, 255, 0.8);
+            border-radius: 50%;
+            transition: all 0.3s;
+        }
+
+        #btn-summon.listening::after {
+            background-color: #ff8080;
+            transform: scale(0.8);
+        }
+
+        /* 波紋アニメーション（ボタン用） */
+        @keyframes pulse-red {
+            0% {
+                box-shadow: 0 0 0 0 rgba(255, 80, 80, 0.4);
+            }
+
+            70% {
+                box-shadow: 0 0 0 15px rgba(255, 80, 80, 0);
+            }
+
+            100% {
+                box-shadow: 0 0 0 0 rgba(255, 80, 80, 0);
+            }
+        }
+
+        /* ボタン非表示（フィナーレ時など） */
+        #btn-summon.hidden {
+            opacity: 0;
+            pointer-events: none;
+        }
+
+        /* UI Overlay (Top Right) */
+        #ui-layer {
+            position: absolute;
+            top: 10px;
+            right: 10px;
+            z-index: 100;
+            display: flex;
+            flex-direction: column;
+            align-items: flex-end;
+            gap: 10px;
+        }
+
+        #btn-mic,
+        #btn-motion {
+            background: rgba(0, 0, 0, 0.6);
+            border: 1px solid #fff;
+            color: #fff;
+            padding: 8px 16px;
+            border-radius: 20px;
+            cursor: pointer;
+            font-size: 14px;
+            backdrop-filter: blur(4px);
+        }
+
+        #btn-motion {
+            display: none;
+            /* Default hidden */
+            background: rgba(255, 100, 100, 0.6);
+            border-color: #ffaaaa;
+        }
+    </style>
+
+    <!-- p5.js ライブラリ -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/p5.js/1.9.0/p5.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/p5.js/1.9.0/addons/p5.sound.min.js"></script>
+</head>
+
+<body>
+
+    <!-- 隠しボタンエリア -->
+    <div id="btn-reset" class="hidden-control" onclick="resetSpirits()"></div>
+    <div id="btn-finale" class="hidden-control" onclick="triggerFinale()"></div>
+
+    <!-- 呼ぶボタン -->
+    <div id="btn-summon" onclick="toggleSummon()"></div>
+
+    <!-- マイク切り替えボタン (デバッグ用/非表示化も検討) -->
+    <div id="btn-mic-toggle" onclick="toggleMic()" style="display:none !important;"> <!-- 今回の仕様変更で隠す -->
+        <!-- マイクONアイコン -->
+        <svg id="icon-mic-on" viewBox="0 0 24 24">
+            <path d="M12 14c1.66 0 3-1.34 3-3V5c0-1.66-1.34-3-3-3S9 3.34 9 5v6c0 1.66 1.34 3 3 3z" />
+            <path
+                d="M17 11c0 2.76-2.24 5-5 5s-5-2.24-5-5H5c0 3.53 2.61 6.43 6 6.92V21h2v-3.08c3.39-.49 6-3.39 6-6.92h-2z" />
+        </svg>
+        <!-- マイクOFFアイコン -->
+        <svg id="icon-mic-off" viewBox="0 0 24 24" style="display: none;">
+            <path
+                d="M19 11h-1.7c0 .74-.16 1.43-.43 2.05l1.23 1.23c.56-.98.9-2.09.9-3.28zm-4.02.17l1-1C16.55 9.61 16.9 8.85 16.9 8h-1.7c0 .43-.17.8-.42 1.17zM12 14c1.66 0 3-1.34 3-3V5c0-1.66-1.34-3-3-3S9 3.34 9 5v1.24l7.19 7.19c-.31.36-.67.68-1.07.94-.37.23-.77.42-1.12.57zM4.27 3L3 4.27l6.01 6.01V11c0 1.66 1.33 3 2.99 3 .22 0 .44-.03.65-.08l2.97 2.97c-.98.62-2.13 1.01-3.39 1.11V21h2v-3.08c1.06-.16 2.07-.5 2.97-.99L19.73 21 21 19.73 4.27 3z" />
+        </svg>
+    </div>
+
+    <!-- UI Overlay -->
+    <div id="ui-layer">
+        <div id="status"></div>
+        <button id="btn-mic">Enable Mic</button>
+        <button id="btn-motion">Enable Motion</button>
+    </div>
+
+    <!-- Controls -->
+    <div id="controls">
+        <button id="btn-summon" class="hidden">呼ぶ</button>
+        <button id="btn-finale" class="hidden">フィナーレ</button>
+    </div>
+
+    <!-- スタート画面 -->
+    <div id="start-overlay">
+        <button class="start-btn" onclick="startApp()">スタート</button>
+        <div class="instruction">iPadの音量を上げてタップしてください</div>
+    </div>
+
+    <div id="message-area">こえ を きかせて</div>
+    <div id="canvas-container"></div>
+
+    <script>
+        // グローバル変数
+        let mic;
+        let fft;
+        let amp; // 再生音量解析用
+        let recorder; // 録音用オブジェクト
+        let currentRecording; // 現在録音中のサウンドファイル
+
+        let spirits = []; // 生成された精霊たち
+        let ripples = []; // 波紋
+        let magmaParticles = []; // マグマ
+        let currentVol = 0;
+        let prevVol = 0; // 直前の音量（アタック検知用）
+        let isStarted = false;
+
+        // 再生中管理
+        let isPlayingAnySound = false;
+        let playingSpirit = null; // 現在再生中の精霊
+
+        // マイク状態管理
+        let isMicMuted = false;
+        let isListeningForSpirit = false; // ★新規: 精霊生成のための聞き取り中か
+
+        // 音の状態管理
+        const soundThreshold = 0.02;
+        let silenceTimer = 0;
+        let speakingTimer = 0;
+
+        // 現在生成中の精霊データ
+        let formingSpirit = null;
+
+        // フィナーレモード管理
+        let isFinale = false;
+        let finalePhase = 'idle'; // idle, gathering, warp, crystal, nebula, earth
+        let finaleTimer = 0;
+
+        // フィナーレ用オブジェクト・変
+        let warpStars = [];
+        let crystalShapes = [];
+        let nebulaNoiseOffset = 0;
+        let earthY = 0;
+
+        // --- Class Definitions (Moved to Top for Safety) ---
+        class MagmaEruption {
+            constructor(planetSize, isReactive) {
+                this.angle = Math.random() * Math.PI * 2;
+                this.baseDist = planetSize * 0.5; // Surface
+                this.dist = this.baseDist;
+
+                this.isReactive = isReactive;
+
+                // Animation Params
+                this.maxSize = isReactive ? random(30, 50) : random(15, 30);
+                this.currentSize = 0;
+
+                this.speed = isReactive ? random(5, 10) : random(0.5, 2.0); // Slow constant speed
+
+                // Color - Explicit HSB
+                // Color - Magma Red (350-20 range)
+                this.h = random(350, 380);
+                if (this.h > 360) this.h -= 360;
+                this.s = 80;
+                this.b = 100;
+
+                this.life = 1.0;
+                this.state = 'bulge'; // bulge, detach, fade
+                this.timer = 0;
+                this.bulgeDuration = isReactive ? 10 : random(30, 60);
+            }
+
+            update() {
+                this.timer++;
+
+                if (this.state === 'bulge') {
+                    // Grow size
+                    let progress = this.timer / this.bulgeDuration;
+                    this.currentSize = lerp(0, this.maxSize, progress);
+
+                    if (this.timer >= this.bulgeDuration) {
+                        this.state = 'detach';
+                        this.timer = 0;
+                    }
+                }
+                else if (this.state === 'detach') {
+                    // Move outward
+                    this.dist += this.speed;
+                    // Pulse
+                    this.currentSize = this.maxSize + sin(this.timer * 0.2) * 5;
+
+                    let detachDuration = this.isReactive ? 30 : 100;
+
+                    if (this.timer > detachDuration) {
+                        this.state = 'fade';
+                    }
+                }
+                else if (this.state === 'fade') {
+                    this.dist += this.speed * 0.5;
+                    this.life -= 0.05;
+                    this.currentSize *= 0.95;
+                }
+            }
+
+            display(cx, cy) {
+                let x = cx + cos(this.angle) * this.dist;
+                let y = cy + sin(this.angle) * this.dist;
+
+                noStroke();
+                fill(this.h, this.s, this.b, this.life);
+                ellipse(x, y, this.currentSize);
+            }
+
+            isDead() { return this.life <= 0; }
+        }
+
+        // 生成される精霊の最大サイズ設定 (px)
+        const MAX_SPIRIT_SIZE = 150;
+
+        function setup() {
+            let canvas = createCanvas(windowWidth, windowHeight);
+            canvas.parent('canvas-container');
+
+            // カラーモード: HSB (360, 100, 100, 1)
+            colorMode(HSB, 360, 100, 100, 1);
+
+            spirits = [];
+            frameRate(60);
+        }
+
+        function windowResized() {
+            resizeCanvas(windowWidth, windowHeight);
+        }
+
+        async function startApp() {
+            userStartAudio();
+
+            // iOS Safari 向けに制約を明示的に指定（AGC/ノイズ抑制を無効化）
+            const constraints = {
+                audio: {
+                    echoCancellation: false,
+                    noiseSuppression: false,
+                    autoGainControl: false
+                }
+            };
+
+            mic = new p5.AudioIn();
+
+            try {
+                // カスタム制約でマイクストリームを取得
+                const stream = await navigator.mediaDevices.getUserMedia(constraints);
+
+                // p5.AudioIn を通常通り開始（内部の amplitude 等を初期化するため）
+                await new Promise((resolve, reject) => {
+                    mic.start(resolve, reject);
+                });
+
+                // 開始後、ストリームを差し替え
+                const audioContext = getAudioContext();
+
+                // 古いストリームを停止
+                if (mic.stream) {
+                    mic.stream.getTracks().forEach(track => track.stop());
+                }
+
+                // 新しいストリームを設定
+                mic.stream = stream;
+                mic.mediaStream = stream;
+
+                // 既存の input を切断して新しいソースを作成
+                if (mic.input) {
+                    mic.input.disconnect();
+                }
+                mic.input = audioContext.createMediaStreamSource(stream);
+
+                mic.input.connect(mic.output);
+                console.log('Microphone connected directly');
+
+            } catch (err) {
+                console.error('getUserMedia error:', err);
+                // フォールバック: 通常の方法で開始
+                mic.start();
+            }
+
+            fft = new p5.FFT(0.8, 1024);
+            fft.setInput(mic);
+
+            // 再生音量解析用（スムージングあり）
+            amp = new p5.Amplitude(0.5);
+
+            // 録音機能の初期化
+            recorder = new p5.SoundRecorder();
+            recorder.setInput(mic);
+
+            document.getElementById('start-overlay').style.opacity = '0';
+            setTimeout(() => {
+                document.getElementById('start-overlay').style.display = 'none';
+                document.getElementById('message-area').style.display = 'block';
+                isStarted = true;
+
+                // 呼ぶボタン表示
+                document.getElementById('btn-summon').style.display = 'flex';
+                // マイクボタンは非表示
+                // document.getElementById('btn-mic-toggle').style.display = 'flex';
+                // updateMicButtonUI();
+            }, 500);
+        }
+
+        function toggleSummon() {
+            if (isFinale || isPlayingAnySound) return;
+
+            if (isListeningForSpirit) {
+                // キャンセルする場合（現状は押すごとにON/OFFできる形）
+                isListeningForSpirit = false;
+                formingSpirit = null;
+                if (recorder && currentRecording) recorder.stop();
+            } else {
+                // 聞き取り開始
+                isListeningForSpirit = true;
+                silenceTimer = 0;
+                speakingTimer = 0;
+                formingSpirit = null;
+            }
+            updateSummonButtonUI();
+        }
+
+        function updateSummonButtonUI() {
+            const btn = document.getElementById('btn-summon');
+            if (isListeningForSpirit) {
+                btn.classList.add('listening');
+            } else {
+                btn.classList.remove('listening');
+            }
+        }
+
+        function toggleMic() {
+            isMicMuted = !isMicMuted;
+            // updateMicButtonUI();
+        }
+
+        function updateMicButtonUI() {
+            const btn = document.getElementById('btn-mic-toggle');
+            const iconOn = document.getElementById('icon-mic-on');
+            const iconOff = document.getElementById('icon-mic-off');
+
+            if (isMicMuted) {
+                // OFF状態（音を拾わない）
+                btn.classList.remove('active');
+                iconOn.style.display = 'none';
+                iconOff.style.display = 'block';
+            } else {
+                // ON状態（音を拾う）
+                btn.classList.add('active');
+                iconOn.style.display = 'block';
+                iconOff.style.display = 'none';
+            }
+        }
+
+        function draw() {
+            // 背景描画
+            background(220, 80, 10); // 深海色
+
+            if (isFinale) {
+                noStroke();
+                fill(50, 80, 100, 0.15);
+                rect(0, 0, width, height);
+            }
+
+            if (!isStarted) return;
+
+            // --- 音響解析の切り替えロジック ---
+            let vol = 0;
+            let spectrum, centroid;
+
+            if (isPlayingAnySound && playingSpirit) {
+                // 再生中：再生音量と再生音の周波数を取得
+                vol = amp.getLevel();
+                if (vol > 0.001) vol = map(vol, 0, 0.5, 0.05, 1.0);
+
+                spectrum = fft.analyze(); // 再生音を解析
+                centroid = fft.getCentroid();
+
+                // 再生中の波紋演出
+                if (vol > 0.01 && frameCount % 5 === 0) {
+                    ripples.push(new Ripple(width / 2, height / 2, vol));
+                }
+            } else {
+                // 通常時（生成中）：マイク入力を取得
+                // ★聞き取りモードでない時(isListeningForSpirit == false)は音量を0にする
+                // ただし、フィナーレモード(isFinale)の時は演出のために音を拾う
+                if (isMicMuted || (!isListeningForSpirit && !isFinale)) {
+                    vol = 0;
+                    spectrum = []; // ダミー
+                    centroid = 0;
+                } else {
+                    vol = mic.getLevel();
+                    vol = Math.min(vol, 1.0); // 上限を1.0に制限
+                    spectrum = fft.analyze();
+                    centroid = fft.getCentroid();
+                }
+            }
+
+            // 音の変化量（アタック）の計算
+            let volDiff = vol - prevVol;
+            prevVol = vol;
+            currentVol = lerp(currentVol, vol, 0.1);
+
+            // --- フィナーレ制御 ---
+            // --- フィナーレ制御 ---
+            if (isFinale) {
+                drawFinale();
+            }
+
+            // --- 精霊の更新と描画 ---
+            for (let i = 0; i < spirits.length; i++) {
+                let s = spirits[i];
+                if (isFinale) {
+                    // フィナーレ中の精霊の挙動は各フェーズ関数内で制御するが、
+                    // ここでは基本の描画だけ残すか、完全にフェーズ関数に任せる。
+                    // 今回はフェーズ毎に特殊な動きをするため、updateだけして描画はフェーズ関数で行うか、
+                    // あるいは共通の描画を使うか。
+                    // 共通描画を使う。位置計算は drawFinale 内で操作。
+
+                    // Warp中は精霊も中心に向かうなどの演出のため、個別のUpdateはスキップするかも検討
+                    if (finalePhase !== 'home') {
+                        // s.update(); // 通常の動きはしない
+                    }
+                } else {
+                    s.update();
+                }
+
+                // soilフェーズはdrawSoil()内で物理演算+描画を行うため、ここではスキップ
+                if (finalePhase === 'soil') continue;
+                if (s.isVisible) s.display();
+            }
+
+            // --- 再生中の波形（精霊プレビュー）表示 ---
+            if (isPlayingAnySound && playingSpirit) {
+                document.getElementById('message-area').style.display = 'none';
+
+                // 背景を暗転
+                noStroke();
+                fill(0, 0, 0, 0.4);
+                rect(0, 0, width, height);
+
+                push();
+                translate(width / 2, height / 2);
+                noFill();
+                strokeWeight(5);
+                stroke(playingSpirit.h, playingSpirit.s, playingSpirit.b);
+
+                drawingContext.shadowBlur = 30;
+                drawingContext.shadowColor = color(playingSpirit.h, 100, 100);
+
+                // --- 録音時と同じDNA変異ロジックを適用 ---
+                let tempDna = JSON.parse(JSON.stringify(playingSpirit.dna));
+
+                // 1. Distortion
+                let volFactor = constrain(vol, 0.01, 0.3);
+                tempDna.distortion = map(volFactor, 0.01, 0.3, 0, 1.0);
+
+                // 2. Roughness & VertexCount
+                let pitchFactor = constrain(centroid, 500, 5000);
+                tempDna.roughness = map(pitchFactor, 500, 5000, 0, 1.0);
+                tempDna.vertexCount = floor(map(pitchFactor, 500, 5000, 5, 16));
+
+                // 3. Sharpness
+                tempDna.sharpness = map(vol, 0.1, 0.3, 0, 1.0);
+                tempDna.sharpness = constrain(tempDna.sharpness, 0, 1);
+
+                // 4. AspectRatio
+                tempDna.aspectRatio = map(sin(frameCount * 0.2), -1, 1, 0.9, 1.1) + map(vol, 0, 0.3, 0, 0.3);
+
+                // 5. Size (最大600px)
+                let displaySize = map(volFactor, 0.01, 0.3, 50, 600);
+
+                let breath = map(sin(frameCount * 0.2), -1, 1, -5, 5);
+
+                drawOrganicShape(0, 0, displaySize, playingSpirit.shapeType, tempDna, breath);
+
+                // 再生マーク
+                noStroke();
+                fill(playingSpirit.h, playingSpirit.s, 100, 0.5);
+                ellipse(0, 0, 20 + vol * 50);
+
+                pop();
+
+                drawingContext.shadowBlur = 0;
+            }
+
+            // --- 生成レイヤー（マイク入力時のみ） ---
+            else if (!isFinale && !isPlayingAnySound && isListeningForSpirit && vol > soundThreshold) {
+                document.getElementById('message-area').style.display = 'none';
+
+                if (frameCount % 10 === 0) ripples.push(new Ripple(width / 2, height / 2, vol));
+
+                speakingTimer++;
+                silenceTimer = 0;
+
+                // --- 1. 属性決定（DNA生成）ロジック ---
+                if (!formingSpirit) {
+                    formingSpirit = {
+                        size: 50, h: 0, s: 80, b: 100,
+                        shapeType: 'round', faceType: 'smile', eyeType: 'normal',
+                        dna: {
+                            seed: random(10000), vertexCount: 8, distortion: 0, roughness: 0, sharpness: 0,
+                            aspectRatio: 1.0, angleOffset: random(TWO_PI), blobOffsets: []
+                        },
+                        history: []
+                    };
+                    for (let k = 0; k < 8; k++) formingSpirit.dna.blobOffsets.push(random(0.5, 1.5));
+
+                    // --- 録音開始 ---
+                    if (recorder && mic.enabled) {
+                        currentRecording = new p5.SoundFile();
+                        recorder.record(currentRecording);
+                    }
+                }
+
+                // 色決定
+                let mapHue = map(constrain(centroid, 500, 3000), 500, 3000, 0, 360);
+                let targetH = mapHue;
+                let targetS = 80;
+                let targetB = 100;
+                if (centroid < 800 && random() < 0.1) { targetH = 30; targetS = 90; targetB = 40; }
+                else if (centroid > 2000 && random() < 0.1) { targetH = 0; targetS = 5; targetB = 100; }
+                else { targetH = (mapHue + 0) % 360; }
+
+                formingSpirit.h = lerp(formingSpirit.h, targetH, 0.1);
+                formingSpirit.s = lerp(formingSpirit.s, targetS, 0.1);
+                formingSpirit.b = lerp(formingSpirit.b, targetB, 0.1);
+
+                // --- 形の大分類 ---
+                if (volDiff > 0.05) { formingSpirit.shapeType = 'spiky'; }
+                else {
+                    if (centroid > 2500) formingSpirit.shapeType = 'spiky';
+                    else if (centroid > 1500) formingSpirit.shapeType = 'triangle';
+                    else if (centroid > 800) formingSpirit.shapeType = 'box';
+                    else if (centroid > 400) formingSpirit.shapeType = 'round';
+                    else formingSpirit.shapeType = 'cloud';
+                }
+
+                // 顔の種類
+                if (frameCount % 60 === 0) {
+                    if (formingSpirit.shapeType === 'spiky') {
+                        formingSpirit.faceType = random() > 0.5 ? 'zigzag' : 'open';
+                        formingSpirit.eyeType = 'big';
+                    } else if (formingSpirit.shapeType === 'cloud') {
+                        formingSpirit.faceType = 'line';
+                        formingSpirit.eyeType = 'normal';
+                    } else {
+                        const faces = ['smile', 'open', 'cat'];
+                        formingSpirit.faceType = faces[floor(random(faces.length))];
+                        formingSpirit.eyeType = random() > 0.7 ? 'wink' : 'normal';
+                    }
+                }
+
+                // --- 2. DNAのリアルタイム変異 (録音時ロジック) ---
+                let volFactor = constrain(vol, 0.01, 0.3);
+                formingSpirit.dna.distortion = map(volFactor, 0.01, 0.3, 0, 1.0);
+
+                let pitchFactor = constrain(centroid, 500, 5000);
+                formingSpirit.dna.roughness = map(pitchFactor, 500, 5000, 0, 1.0);
+                formingSpirit.dna.vertexCount = floor(map(pitchFactor, 500, 5000, 5, 16));
+
+                formingSpirit.dna.sharpness = lerp(formingSpirit.dna.sharpness, (vol > 0.15 ? 1.0 : 0.0), 0.1);
+                formingSpirit.dna.aspectRatio = map(sin(frameCount * 0.2), -1, 1, 0.9, 1.1) + map(vol, 0, 0.3, 0, 0.3);
+
+                // サイズ決定
+                let targetSize = map(volFactor, 0.01, 0.3, 50, 600);
+                formingSpirit.size = lerp(formingSpirit.size, targetSize, 0.2);
+
+                // --- 履歴保存 ---
+                if (formingSpirit.history) {
+                    formingSpirit.history.push({
+                        h: formingSpirit.h, s: formingSpirit.s, b: formingSpirit.b,
+                        size: formingSpirit.size, vol: vol,
+                        shapeType: formingSpirit.shapeType,
+                        faceType: formingSpirit.faceType, eyeType: formingSpirit.eyeType,
+                        dna: JSON.parse(JSON.stringify(formingSpirit.dna))
+                    });
+                    if (formingSpirit.history.length > 120) formingSpirit.history.shift();
+                }
+
+                // プレビュー描画（生成中）
+                push();
+                translate(width / 2, height / 2);
+                noFill();
+                strokeWeight(4);
+                stroke(formingSpirit.h, formingSpirit.s, formingSpirit.b);
+                let breath = map(sin(frameCount * 0.2), -1, 1, -5, 5);
+                drawOrganicShape(0, 0, formingSpirit.size, formingSpirit.shapeType, formingSpirit.dna, breath);
+                pop();
+
+            } else {
+                silenceTimer++;
+                // メッセージは「聞き取り中」かつ「まだ精霊がいない」時だけ出す？
+                // あるいは聞き取りモードでない時は「ボタンを押してね」的なメッセージがいいかもしれない
+                if (!isFinale && !isPlayingAnySound && spirits.length === 0) {
+                    if (isListeningForSpirit) {
+                        document.getElementById('message-area').innerText = "こえ を きかせて";
+                        document.getElementById('message-area').style.display = 'block';
+                    } else {
+                        document.getElementById('message-area').innerText = "ボタン を おして";
+                        document.getElementById('message-area').style.display = 'block';
+                    }
+                } else {
+                    // 精霊がいるときはメッセージ消す
+                    document.getElementById('message-area').style.display = 'none';
+                }
+
+                // 確定条件
+                if (formingSpirit && !isPlayingAnySound) {
+                    // ミュートされたら強制確定させる場合もここでOK
+                    if ((silenceTimer > 20 && speakingTimer > 30) || speakingTimer > 180 || isMicMuted) {
+                        createSpirit();
+                    }
+                }
+            }
+
+            // 波紋更新
+            for (let i = ripples.length - 1; i >= 0; i--) {
+                ripples[i].update();
+                ripples[i].display();
+                if (ripples[i].isDead()) ripples.splice(i, 1);
+            }
+        }
+
+        // --- 有機的な形状描画関数 ---
+        function drawOrganicShape(x, y, size, type, dna, breath) {
+            randomSeed(dna.seed);
+
+            let rBase;
+
+            if (type === 'round') {
+                rBase = (size * 0.45) + breath;
+                beginShape();
+                let steps = 30 + floor(dna.roughness * 20);
+                for (let i = 0; i < steps; i++) {
+                    let angle = map(i, 0, steps, 0, TWO_PI);
+                    let noiseVal = noise(cos(angle) + 1, sin(angle) + 1, dna.seed + frameCount * 0.01);
+                    let distortion = map(noiseVal, 0, 1, -rBase * 0.2, rBase * 0.2);
+                    let r = rBase + distortion;
+                    vertex(r * cos(angle), r * sin(angle));
+                }
+                endShape(CLOSE);
+            }
+            else if (type === 'spiky') {
+                rBase = (size * 0.25) + breath;
+                beginShape();
+                let numPoints = dna.vertexCount * 2;
+                for (let i = 0; i < numPoints; i++) {
+                    let angle = map(i, 0, numPoints, 0, TWO_PI);
+                    let r = rBase;
+                    if (i % 2 === 0) {
+                        let spikeLen = (size * 0.25) * (0.5 + dna.distortion * 0.5 + dna.sharpness * 0.3);
+                        r += spikeLen * random(0.8, 1.2);
+                    }
+                    vertex(r * cos(angle), r * sin(angle));
+                }
+                endShape(CLOSE);
+            }
+            else if (type === 'box') {
+                rBase = (size * 0.35) + breath;
+                beginShape();
+                let aspect = dna.aspectRatio;
+                let w = rBase * (aspect > 1 ? 1 : 1 / aspect);
+                let h = rBase * (aspect > 1 ? aspect : 1);
+                let corners = [
+                    createVector(-w, -h), createVector(w, -h),
+                    createVector(w, h), createVector(-w, h)
+                ];
+                for (let i = 0; i < 4; i++) {
+                    let p1 = corners[i];
+                    let p2 = corners[(i + 1) % 4];
+                    let jitter = dna.distortion * 5;
+                    vertex(p1.x + random(-jitter, jitter), p1.y + random(-jitter, jitter));
+                    let mid = p5.Vector.lerp(p1, p2, 0.5);
+                    let bend = (random() > 0.5 ? 1 : -1) * dna.roughness * 10;
+                    if (dna.roughness > 0.1) curveVertex(mid.x + bend, mid.y + bend);
+                }
+                endShape(CLOSE);
+            }
+            else if (type === 'triangle') {
+                rBase = (size * 0.45) + breath;
+                beginShape();
+                for (let a = 0; a < TWO_PI; a += TWO_PI / 3) {
+                    let angle = a - PI / 2 + dna.angleOffset * 0.2;
+                    let dist = rBase * random(0.9, 1.1);
+                    vertex(dist * cos(angle), dist * sin(angle));
+                }
+                endShape(CLOSE);
+            }
+            else if (type === 'cloud') {
+                rBase = (size * 0.3) + breath;
+                let numBlobs = 6 + floor(dna.roughness * 4);
+                for (let i = 0; i < numBlobs; i++) {
+                    let angle = map(i, 0, numBlobs, 0, TWO_PI);
+                    let offsetScale = dna.blobOffsets[i % dna.blobOffsets.length] || 1.0;
+                    let bx = rBase * 0.8 * cos(angle);
+                    let by = rBase * 0.8 * sin(angle);
+                    let bSize = rBase * 0.8 * offsetScale * (1 + dna.distortion * 0.5);
+                    ellipse(bx, by, bSize);
+                }
+                ellipse(0, 0, rBase * 1.5);
+            }
+        }
+
+        function createSpirit() {
+            if (!formingSpirit) return;
+
+            // --- 録音停止 ---
+            if (recorder && currentRecording) {
+                recorder.stop();
+            }
+
+            // --- 確定ロジック ---
+            let finalParams = formingSpirit; // デフォルトは最新
+
+            if (formingSpirit.history && formingSpirit.history.length > 0) {
+                let checkLength = Math.min(formingSpirit.history.length, 30);
+                let candidates = formingSpirit.history.slice(-checkLength);
+                let bestCandidate = candidates[0];
+                for (let c of candidates) {
+                    if (c.vol > bestCandidate.vol) {
+                        bestCandidate = c;
+                    }
+                }
+                finalParams = bestCandidate;
+            }
+
+            let newSpirit = new Spirit(
+                width / 2, height / 2,
+                finalParams.h, finalParams.s, finalParams.b,
+                finalParams.size,
+                finalParams.shapeType, finalParams.faceType, finalParams.eyeType,
+                JSON.parse(JSON.stringify(finalParams.dna)),
+                currentRecording
+            );
+            spirits.push(newSpirit);
+            formingSpirit = null;
+            currentRecording = null;
+            speakingTimer = 0;
+            background(0, 0, 100, 0.5);
+
+            // ★生成完了したら聞き取りモード終了
+            isListeningForSpirit = false;
+            updateSummonButtonUI();
+        }
+
+        function drawFinale() {
+            finaleTimer++;
+
+            // 音量による基本パラメータ
+            let vol = currentVol;
+            let pitch = 0;
+            if (fft) pitch = fft.getCentroid();
+
+            if (finalePhase === 'gathering') {
+                // 背景: 暗くしていく
+                background(240, 80, 10, 0.1);
+
+                // 精霊を中心へ
+                let gatheredCount = 0;
+                for (let s of spirits) {
+                    s.gather(width / 2, height / 2, vol);
+                    if (p5.Vector.dist(s.pos, createVector(width / 2, height / 2)) < 50) gatheredCount++;
+                }
+
+                // 集合完了して、かつ声を出したら発進（あるいは一定時間で強制）
+                // ★修正: 5秒経過したら強制的に次のシーンへ
+                if (finaleTimer > 300) {
+                    startWarpPhase();
+                } else if (gatheredCount === spirits.length && vol > 0.1) {
+                    // もし早く集まったら声で早送りも可
+                    startWarpPhase();
+                }
+            }
+            else if (finalePhase === 'warp') {
+                // ワープ空間
+                background(240, 80, 5, 0.3); // Deep Indigo
+
+                // 星々の流線
+                drawWarpStars(vol);
+
+                // 最初の5秒(300フレーム)は中心付近で待機 (旋回)
+                if (finaleTimer < 300) {
+                    for (let s of spirits) {
+                        s.isShootingStar = true;
+                        s.pos.x = width / 2 + sin(frameCount * 0.1 + s.noiseOffset) * 50;
+                        s.pos.y = height / 2 + cos(frameCount * 0.1 + s.noiseOffset) * 50;
+                    }
+                }
+                // 5秒経過時に飛び散るベクトルを計算
+                else if (finaleTimer === 300) {
+                    for (let s of spirits) {
+                        // 中心から外側へのベクトルなどを計算
+                        // 3秒(約180フレーム)で画面外に出る速度
+                        let center = createVector(width / 2, height / 2);
+                        // 現在位置からのベクトル
+                        let dir = p5.Vector.sub(s.pos, center);
+                        if (dir.mag() < 1) dir = p5.Vector.random2D();
+                        dir.normalize();
+
+                        // 画面外までの距離(概算)
+                        let distToEdge = Math.max(width, height) * 0.8; // 十分遠くへ
+                        let speed = distToEdge / 180; // 3秒で到達
+
+                        // バラつきを持たせる
+                        speed *= random(0.8, 1.5);
+
+                        s.warpVel = dir.mult(speed);
+                    }
+                }
+                // 5秒以降: 飛び散る
+                else {
+                    let allSpiritsExited = true;
+
+                    for (let s of spirits) {
+                        s.isShootingStar = true;
+                        // startWarpPhaseで計算した速度を加算
+                        if (s.warpVel) {
+                            s.pos.add(s.warpVel);
+                        }
+
+                        // 画面外判定
+                        if (!s.isOffScreen()) {
+                            allSpiritsExited = false;
+                        }
+                    }
+
+                    // 全員画面外に出たら次のステージへ
+                    if (allSpiritsExited) {
+                        startCrystalPhase();
+                    }
+                }
+            }
+            else if (finalePhase === 'crystal') {
+                // クリスタル惑星
+                drawCrystalPlanet(vol, pitch);
+
+                // 精霊たち: 自由浮遊（惑星には近づかない）
+                let minDim = Math.min(width, height);
+                let planetRadius = (minDim * 0.3) / 2;
+                let safeDist = planetRadius + (minDim * 0.1); // 惑星半径 + 10%の余白
+
+                for (let s of spirits) {
+                    s.isShootingStar = false;
+
+                    // ランダム浮遊 (Noise) - 声(vol)の影響は受けない
+                    s.pos.x += map(noise(s.noiseOffset), 0, 1, -2, 2);
+                    s.pos.y += map(noise(s.noiseOffset + 1000), 0, 1, -2, 2);
+                    s.noiseOffset += 0.01;
+
+                    // 画面端の反発
+                    if (s.pos.x < 50) s.pos.x += 2;
+                    if (s.pos.x > width - 50) s.pos.x -= 2;
+                    if (s.pos.y < 50) s.pos.y += 2;
+                    if (s.pos.y > height - 50) s.pos.y -= 2;
+
+                    // 惑星からの反発（中央に近づきすぎたら外へ押し出す）
+                    let center = createVector(width / 2, height / 2);
+                    let d = p5.Vector.dist(s.pos, center);
+                    if (d < safeDist) {
+                        let force = p5.Vector.sub(s.pos, center);
+                        force.normalize();
+                        force.mult(3); // 優しく押し出す
+                        s.pos.add(force);
+                    }
+                }
+
+                // Transition Logic
+                // 5秒以上経過 ＆ 声を出したら -> 落下フェーズへ
+                if (finaleTimer > 300 && vol > 0.15) {
+                    startCrystalFallingPhase();
+                }
+            }
+            else if (finalePhase === 'crystal_falling') {
+                // 背景はクリスタルのまま
+                drawCrystalPlanet(vol, pitch);
+
+                // 精霊たち: 上から下へ流れ落ちる (5秒かけて)
+                // startCrystalFallingPhaseで初期位置は画面上にセット済
+
+                let allSpiritsExited = true;
+                for (let s of spirits) {
+                    // 単純落下 + 横揺れ
+                    s.pos.y += s.fallSpeed;
+                    s.pos.x += sin(frameCount * 0.05 + s.noiseOffset) * 2;
+
+                    if (s.pos.y < height + 100) {
+                        allSpiritsExited = false;
+                    }
+                }
+
+                if (allSpiritsExited) {
+                    startNebulaPhase();
+                }
+            }
+            else if (finalePhase === 'nebula') {
+                // 星雲背景
+                drawNebula(vol);
+
+                // Nebula Phase Logic
+                // 0-3秒: 画面上から地面へ降ってくる
+                // 3秒以降: 地面をランダムに歩く
+
+                if (finaleTimer < 180) {
+                    // 落下エントリー (3秒)
+                    let t = finaleTimer / 180;
+                    // Easing: easeOutCubic
+                    let ease = 1 - Math.pow(1 - t, 3);
+
+                    for (let s of spirits) {
+                        let targetY = height - 100;
+                        let startY = -100 - (s.noiseOffset * 100); // ばらつき
+                        s.pos.y = lerp(startY, targetY, ease);
+                        s.pos.x = s.targetX; // 降ってくるX位置は固定
+                    }
+                } else {
+                    // 地面歩行 & ジャンプ (物理演算)
+                    for (let s of spirits) {
+                        // 重力
+                        s.vy += 0.5;
+                        s.pos.y += s.vy;
+
+                        // 地面との当たり判定
+                        let groundY = height - 100;
+                        if (s.pos.y > groundY) {
+                            s.pos.y = groundY;
+                            s.vy = 0;
+                            s.isGrounded = true;
+                        } else {
+                            s.isGrounded = false;
+                        }
+
+                        // ジャンプ (声に反応)
+                        // ★変更: 感度アップ(0.1 -> 0.02), 高さアップ
+                        if (s.isGrounded && vol > 0.02) {
+                            s.vy = -map(vol, 0.02, 0.5, 15, 30);
+                            s.isGrounded = false;
+                        }
+
+                        // 地面にいるときだけ横移動
+                        if (s.isGrounded) {
+                            // ふわふわ接地y揺れ (接地基準位置からのオフセット)
+                            // 物理演算と競合しないよう、描画時に足すか、ここで微調整するか。
+                            // ここではシンプルにnoiseで少しスライドさせる
+                            let walkSpeed = map(noise(s.noiseOffset + frameCount * 0.01), 0, 1, -2, 2);
+                            s.pos.x += walkSpeed;
+                        }
+
+                        // 画面端処理
+                        if (s.pos.x < 50) s.pos.x = 50;
+                        if (s.pos.x > width - 50) s.pos.x = width - 50;
+                    }
+                }
+
+                // 次のシーンへの遷移 (Electricへ行く前に噴火演出)
+                // 少し長めに時間をとる (entry 3s + walk time)
+                if (finaleTimer > 600 && vol > 0.15) {
+                    startNebulaEruption();
+                }
+            }
+            else if (finalePhase === 'nebula_eruption') {
+                // 背景はそのままNebula
+                drawNebula(vol);
+
+                let allSpiritsExited = true;
+                for (let s of spirits) {
+                    s.isShootingStar = true; // トレイル引く
+
+                    if (s.eruptionStage === 'up') {
+                        s.vy -= 1.0; // 上へ加速
+                        s.pos.y += s.vy;
+
+                        // 画面上へ消えたら
+                        if (s.pos.y < -200) {
+                            s.eruptionStage = 'down';
+
+                            // 巨大化 (ここで一気に変える)
+                            s.size = s.targetScale;
+
+                            // 上から再配置
+                            s.pos.y = -s.size * 2; // サイズ分余裕をもたせて配置
+
+                            // 画面内に収まるようにX座標を制限
+                            let margin = s.size * 0.6;
+                            s.pos.x = random(margin, width - margin);
+
+                            s.vy = random(10, 20); // 落下速度
+                        }
+                        allSpiritsExited = false;
+                    }
+                    else if (s.eruptionStage === 'down') {
+                        s.pos.y += s.vy; // 落下
+
+                        // 画面下へ消えたか
+                        if (s.pos.y < height + s.size * 2) {
+                            allSpiritsExited = false;
+                        }
+                    }
+                }
+
+                if (allSpiritsExited) {
+                    startElectricPhase();
+                }
+            }
+            else if (finalePhase === 'electric') {
+                drawElectric(vol, pitch);
+
+                if (finaleTimer > 600 && vol > 0.15) {
+                    startSoilPhase();
+                }
+            }
+            else if (finalePhase === 'soil') {
+                drawSoil(vol, pitch);
+
+                // 次のシーンへの遷移 (Approach Earth)
+                if (finaleTimer > 800 && vol > 0.15) {
+                    startApproachEarthPhase();
+                }
+            }
+            else if (finalePhase === 'approach_earth') {
+                drawApproachEarth(vol, pitch);
+                // Transition is handled inside drawApproachEarth
+            }
+            else if (finalePhase === 'earth') {
+                drawEarthReturn(finaleTimer, vol);
+
+                // 精霊たち: 地球(下)へダイブ
+                for (let s of spirits) {
+                    s.isShootingStar = true;
+                    s.pos.y += 10 + vol * 20;
+                    s.pos.x += sin(frameCount * 0.1 + s.noiseOffset) * 5;
+                }
+
+                // ★変更: 5秒以上経過 ＆ 声を出したら（あるいは十分に近づいたら）終了
+                if (finaleTimer > 300 && vol > 0.15) {
+                    endFinale();
+                }
+            }
+        }
+
+        // --- 各フェーズ開始・描画関数 ---
+
+        function startWarpPhase() {
+            finalePhase = 'warp';
+            finaleTimer = 0;
+            // ワープスター初期化
+            warpStars = [];
+            for (let i = 0; i < 100; i++) warpStars.push(new WarpStar());
+        }
+
+        function drawWarpStars(vol) {
+            push();
+            translate(width / 2, height / 2);
+            let speed = map(vol, 0, 0.5, 5, 20);
+            for (let star of warpStars) {
+                star.update(speed);
+                star.display();
+            }
+            pop();
+        }
+
+        class WarpStar {
+            constructor() {
+                this.x = random(-width, width);
+                this.y = random(-height, height);
+                this.z = random(width);
+                this.pz = this.z;
+            }
+            update(speed) {
+                this.z -= 10 + speed;
+                if (this.z < 1) {
+                    this.z = width;
+                    this.x = random(-width, width);
+                    this.y = random(-height, height);
+                    this.pz = this.z;
+                }
+            }
+            display() {
+                let sx = map(this.x / this.z, 0, 1, 0, width);
+                let sy = map(this.y / this.z, 0, 1, 0, height);
+                let r = map(this.z, 0, width, 8, 0);
+
+                fill(0, 0, 100);
+                noStroke();
+                ellipse(sx, sy, r, r);
+
+                // 流線
+                let px = map(this.x / this.pz, 0, 1, 0, width);
+                let py = map(this.y / this.pz, 0, 1, 0, height);
+                this.pz = this.z;
+
+                stroke(0, 0, 100, 0.5);
+                strokeWeight(r);
+                line(sx, sy, px, py);
+            }
+        }
+
+        function startCrystalPhase() {
+            finalePhase = 'crystal';
+            finaleTimer = 0;
+            // クリスタル背景用（幾何学模様を散らす）
+            crystalShapes = [];
+            for (let i = 0; i < 30; i++) {
+                crystalShapes.push({
+                    x: random(width), y: random(height),
+                    size: random(10, 40),
+                    type: random() > 0.5 ? 'triangle' : 'rect',
+                    rot: random(TWO_PI),
+                    speed: random(-0.02, 0.02),
+                    col: color(random(180, 260), 40, 90, random(0.3, 0.6))
+                });
+            }
+        }
+
+        function drawCrystalPlanet(vol, pitch) {
+            // 背景: 宇宙空間
+            background(240, 60, 10, 0.2);
+
+            // 背景エフェクト: 幾何学模様
+            for (let c of crystalShapes) {
+                push();
+                translate(c.x, c.y);
+
+                // 声で回転速度変化
+                rotate(c.rot + frameCount * c.speed * (1 + vol * 5));
+
+                // 声でサイズ脈動
+                let scaleFactor = 1.0 + vol * 1.5;
+                scale(scaleFactor);
+
+                // 声で明るさ変化
+                let alphaVal = alpha(c.col);
+                if (vol > 0.1) alphaVal = 255;
+                fill(hue(c.col), saturation(c.col), brightness(c.col), alphaVal);
+                noStroke();
+
+                if (c.type === 'triangle') {
+                    triangle(0, -c.size, c.size * 0.86, c.size * 0.5, -c.size * 0.86, c.size * 0.5);
+                } else {
+                    rectMode(CENTER);
+                    rect(0, 0, c.size, c.size);
+                }
+                pop();
+            }
+
+            push();
+            translate(width / 2, height / 2);
+
+            // 惑星のサイズ: 画面の30%
+            let planetSize = Math.min(width, height) * 0.3;
+            // 声でサイズが脈動
+            let pulse = 1.0 + vol * 0.2;
+            scale(pulse);
+
+            // 惑星本体
+            noStroke();
+            // グラデーション（重ね塗り）
+            fill(200, 40, 90); // ベース
+            ellipse(0, 0, planetSize);
+
+            fill(220, 60, 100, 0.5); // ハイライト層
+            rotate(frameCount * 0.01);
+            ellipse(0, 0, planetSize * 0.95, planetSize * 0.85);
+
+            // クリスタル的な装飾（回転する幾何学模様）
+            stroke(0, 0, 100, 0.5);
+            strokeWeight(2);
+            noFill();
+
+            // 層1
+            push();
+            rotate(frameCount * 0.02 + vol);
+            rectMode(CENTER);
+            rect(0, 0, planetSize * 0.7, planetSize * 0.7);
+            pop();
+
+            // 層2
+            push();
+            rotate(-frameCount * 0.03 - vol);
+            let s = planetSize * 0.6;
+            triangle(0, -s, s * 0.86, s * 0.5, -s * 0.86, s * 0.5);
+            pop();
+
+            // 輝き（高音で強くなる）
+            if (pitch > 1000) {
+                drawingContext.shadowBlur = 50 + vol * 50;
+                drawingContext.shadowColor = color(220, 80, 100);
+            } else {
+                drawingContext.shadowBlur = 20;
+                drawingContext.shadowColor = color(220, 60, 80);
+            }
+
+            pop();
+            drawingContext.shadowBlur = 0;
+        }
+
+        function startCrystalFallingPhase() {
+            finalePhase = 'crystal_falling';
+            finaleTimer = 0;
+
+            // 精霊を画面外(上)に再配置
+            for (let s of spirits) {
+                s.pos.x = random(width * 0.1, width * 0.9);
+                s.pos.y = random(-height, -100);
+                // 5秒(300frame)で height+200 移動するくらいの速度
+                // 距離: height + 300程度
+                // 速度: (height + 300) / 300
+                let dist = height + 400 + random(100);
+                s.fallSpeed = dist / 300;
+            }
+        }
+
+        function startNebulaPhase() {
+            finalePhase = 'nebula';
+            finaleTimer = 0;
+            nebulaNoiseOffset = 0;
+
+            // Nebulaエントリー用に再配置
+            for (let s of spirits) {
+                // 最終的に着地するX座標
+                s.targetX = random(width * 0.1, width * 0.9);
+                // 開始Y座標は計算で使うのでここはパラメータリセットのみ
+                // s.pos.y は draw内で lerp で制御
+
+                // 物理演算用パラメータ初期化
+                s.vy = 0;
+                s.isGrounded = false;
+            }
+
+            // マグマパーティクル初期化
+            magmaParticles = [];
+        }
+
+        function drawNebula(vol) {
+            background(350, 80, 5, 0.2); // 深紅の闇
+
+            // Nebula Planet (背景として描画)
+            drawNebulaPlanet(vol);
+
+            noStroke();
+            let step = 20;
+            nebulaNoiseOffset += 0.01 + vol * 0.05;
+
+            for (let x = 0; x < width; x += step * 4) {
+                for (let y = 0; y < height; y += step * 4) {
+                    let n = noise(x * 0.005, y * 0.005, nebulaNoiseOffset);
+                    if (n > 0.4) {
+                        let alpha = map(n, 0.4, 1, 0, 0.5);
+                        let hueVal = map(n, 0.4, 1, 350, 400); // Red to Orange range (wrapping)
+                        if (hueVal > 360) hueVal -= 360;
+
+                        // 声で雲が晴れる（＝高音量の場所は描画しない、など）
+                        if (vol > 0.1 && n < 0.5 + vol) continue;
+
+                        fill(hueVal, 80, 80, alpha);
+                        rect(x, y, step * 4, step * 4);
+                    }
+                }
+            }
+        }
+
+        function drawNebulaPlanet(vol) {
+            push();
+            translate(width / 2, height / 2);
+
+            // 惑星のサイズ: 画面の30%
+            let planetSize = Math.min(width, height) * 0.3;
+            // 声でサイズが脈動 (Crystalより柔らかく)
+            let pulse = 1.0 + vol * 0.1;
+            scale(pulse);
+
+            // 惑星本体 (Nebula Style: Soft, Gaseous)
+            noStroke();
+
+            // Halo / Atmosphere
+            drawingContext.shadowBlur = 50 + vol * 30;
+            drawingContext.shadowColor = color(0, 80, 100); // Red glow
+            fill(0, 70, 20, 0.8); // Dark Red Planet Base
+            ellipse(0, 0, planetSize * 1.1);
+            drawingContext.shadowBlur = 0;
+
+            // Gradient Layers
+            fill(10, 80, 40); // Core (Red-Orange)
+            ellipse(0, 0, planetSize);
+
+            fill(30, 80, 90, 0.2); // Highlight/Cloud layer (Yellow-Orange)
+            push();
+            rotate(frameCount * 0.005);
+            ellipse(0, 0, planetSize * 0.9, planetSize * 0.85);
+            pop();
+
+            // Gaseous Rings (Misty)
+            noFill();
+            strokeWeight(2);
+            for (let i = 0; i < 3; i++) {
+                stroke(350 + i * 15, 60, 90, 0.3 + vol * 0.5); // Red-Orange Rings
+                push();
+                rotate(frameCount * (0.01 + i * 0.005) + vol);
+                // 楕円リング
+                let rw = planetSize * (1.2 + i * 0.2);
+                let rh = planetSize * (0.4 + i * 0.1);
+
+                // Draw arc or full ellipse with variation
+                ellipse(0, 0, rw, rh);
+                pop();
+            }
+
+            // Magma Eruption Logic
+
+            // 1. Maintain Constant Eruptions (Target 7-15)
+            let activeNormalMagmas = magmaParticles.filter(m => !m.isReactive).length;
+
+            // If very low, spawn immediately to reach minimum
+            if (activeNormalMagmas < 7) {
+                magmaParticles.push(new MagmaEruption(planetSize, false));
+            }
+            // If below target max, spawn occasionally to maintain randomness
+            // Use frameCount to stagger spawns (approx 4 times/sec)
+            else if (activeNormalMagmas < 15 && frameCount % 15 === 0) {
+                magmaParticles.push(new MagmaEruption(planetSize, false));
+            }
+
+            // 2. Reactive Spawn (Voice)
+            // Sensitivity regulated by vol > 0.05 or similar
+            if (vol > 0.05 && random() < vol) { // Probability increases with volume
+                let count = 1 + floor(vol * 5);
+                for (let k = 0; k < count; k++) {
+                    magmaParticles.push(new MagmaEruption(planetSize, true));
+                }
+            }
+
+            for (let i = magmaParticles.length - 1; i >= 0; i--) {
+                let p = magmaParticles[i];
+                p.update();
+                p.display(0, 0);
+                if (p.isDead()) magmaParticles.splice(i, 1);
+            }
+            pop();
+        }
+
+        function startNebulaEruption() {
+            finalePhase = 'nebula_eruption';
+            finaleTimer = 0;
+
+            for (let s of spirits) {
+                s.originalSize = s.size;
+                s.targetScale = s.size * random(2.0, 3.0);
+                s.eruptionStage = 'up';
+                s.vy = -random(10, 20); // 初速
+                s.isGrounded = false;
+            }
+        }
+
+        function startElectricPhase() {
+            finalePhase = 'electric';
+            finaleTimer = 0;
+
+            // 精霊の状態リセット
+            for (let s of spirits) {
+                s.isShootingStar = false; // 通常描画
+                s.vx = 0; s.vy = 0; // 物理演算リセット
+                s.isGrounded = false;
+
+                // サイズ・状態リセット
+                if (s.originalSize) s.size = s.originalSize;
+
+                // 画面外から再エントリーさせる
+                // 中心から一定距離(画面外)に配置し、中心へ向かう初速を与える
+                // 3秒(約180f)で到達するような速度感
+
+                let center = createVector(width / 2, height / 2);
+                let dist = Math.max(width, height) * 0.7; // 画面外
+                let angle = random(TWO_PI);
+
+                s.pos = p5.Vector.fromAngle(angle).mult(dist).add(center);
+
+                // 中心へ向かうベクトル
+                let dir = p5.Vector.sub(center, s.pos);
+                // 距離を180で割る = 3秒で到達する速度
+                // ただし摩擦(0.95)があるため、単純計算より強い力が必要
+                // 摩擦0.95の場合、初速は減衰していくので、一定の引力(drawElectric内)と合わせて調整
+                // ここでは少し強めの初速を与える
+                s.vel = dir.copy().normalize().mult(15);
+            }
+
+            // 背景用のトゲトゲ星
+            electricStars = [];
+            for (let i = 0; i < 50; i++) {
+                electricStars.push({
+                    x: random(width), y: random(height),
+                    size: random(5, 15),
+                    rot: random(TWO_PI)
+                });
+            }
+        }
+
+        function drawElectric(vol, pitch) {
+            // 背景: 暗い黄色~黒、電気的なイメージ
+            // 声が大きいと背景が少しフラッシュする
+            if (vol > 0.2) {
+                background(60, 80, 20 + vol * 50, 0.3);
+            } else {
+                background(260, 80, 5, 0.3); // Deep Dark
+            }
+
+            // 背景のトゲトゲ星 (声で震える & 色が変わる)
+            noStroke();
+
+            for (let star of electricStars) {
+                push();
+                translate(star.x, star.y);
+                // 激しく回転
+                rotate(star.rot + frameCount * 0.1 + vol * 2);
+
+                // 声が大きいと巨大化
+                let s = star.size * (1 + vol * 5);
+
+                // 色: 黄色～白
+                let alpha = 0.5 + vol;
+                if (random() < vol) fill(60, 0, 100, alpha); // White flash
+                else fill(50 + random(10), 80, 100, alpha); // Yellow
+
+                // 稲妻のようなジグザグ形状を描くか、または鋭い十字
+                beginShape();
+                for (let i = 0; i < 4; i++) {
+                    let angle = i * TWO_PI / 4;
+                    // 頂点をランダムに揺らす (放電感)
+                    let dist = s * (1 + random(-0.2, 0.2));
+                    vertex(cos(angle) * dist, sin(angle) * dist);
+                    vertex(cos(angle + PI / 4) * s * 0.1, sin(angle + PI / 4) * s * 0.1);
+                }
+                endShape(CLOSE);
+                pop();
+            }
+
+            // 追加: 背景にランダムな稲妻が走る
+            if (vol > 0.05 && random() < 0.1 + vol * 0.5) {
+                stroke(60, 50, 100, random(0.5, 1));
+                strokeWeight(2 + vol * 5);
+                noFill();
+                beginShape();
+                let lx = random(width);
+                let ly = 0;
+                vertex(lx, ly);
+                while (ly < height) {
+                    lx += random(-50, 50);
+                    ly += random(20, 100);
+                    vertex(lx, ly);
+                }
+                endShape();
+            }
+
+            // 中央の惑星描画
+            drawElectricPlanet(vol, pitch);
+
+            // 精霊の挙動: 引力と斥力
+            let center = createVector(width / 2, height / 2);
+            let planetRadius = Math.min(width, height) * 0.15; // 惑星半径
+            let repelRadius = planetRadius * 1.5; // 弾き飛ばされる距離
+
+            for (let s of spirits) {
+                let d = p5.Vector.dist(s.pos, center);
+
+                // 1. 引力 (中心へ向かう)
+                let attract = p5.Vector.sub(center, s.pos);
+                attract.setMag(2 + vol * 5); // 声で引力が強まる（集まる）
+                s.vel.add(attract.mult(0.05)); // 緩やかに加速
+
+                // 2. 斥力 (接触したら弾け飛ぶ)
+                if (d < repelRadius) {
+                    let repel = p5.Vector.sub(s.pos, center);
+                    repel.normalize();
+                    // 強烈に弾く
+                    let force = 15 + random(10);
+                    s.vel = repel.mult(force);
+
+                    // エフェクト: 一瞬白くなる、振動するなど
+                    s.isPlayingAnim = 1.0;
+                }
+
+                // 速度減衰 (摩擦)
+                s.vel.mult(0.95);
+
+                // 位置更新
+                s.pos.add(s.vel);
+
+                // 画面外に出すぎたら強く引き戻す (ソフトボーダー)
+                // ただしエントリー時(開始直後)は飛び込んでくる方向なので無視
+                // 中心からの距離が大きすぎたら戻す
+                let distFromCenter = p5.Vector.dist(s.pos, center);
+                if (distFromCenter > width * 0.8) {
+                    let backForce = p5.Vector.sub(center, s.pos).setMag(2);
+                    s.vel.add(backForce);
+                }
+
+                s.display();
+            }
+        }
+
+        function drawElectricPlanet(vol, pitch) {
+            push();
+            translate(width / 2, height / 2);
+
+            let size = Math.min(width, height) * 0.3; // 全体サイズ
+            let coreSize = size * 0.5;
+
+            // ランダムな振動 (電気的)
+            if (vol > 0.05) {
+                translate(random(-10, 10) * vol, random(-10, 10) * vol);
+            }
+
+            // 1. 放電スパーク (背景)
+            // 黄色/白系
+            stroke(50 + random(10), random(50, 80), 100, 0.8);
+            strokeWeight(3 + vol * 10);
+            noFill();
+            let numSparks = 5 + floor(vol * 20); // 声で増える
+            for (let i = 0; i < numSparks; i++) {
+                let angle = random(TWO_PI);
+                let dist = random(size * 0.6, size * 1.5);
+                push();
+                rotate(angle);
+                // ジグザグ線
+                beginShape();
+                vertex(size * 0.4, 0);
+                vertex(size * 0.6, random(-10, 10));
+                vertex(size * 0.8, -random(-10, 10));
+                vertex(dist, 0);
+                endShape();
+                pop();
+            }
+
+            // 2. トゲトゲ惑星本体
+            // ★変更: 黄色系 (Hue 50-60)
+            fill(55, 90, 100); // Bright Yellow
+            noStroke();
+
+            let spikes = 12;
+            beginShape();
+            for (let i = 0; i < spikes * 2; i++) {
+                let angle = map(i, 0, spikes * 2, 0, TWO_PI);
+                // 声でトゲが激しく伸縮
+                let r = (i % 2 === 0) ? coreSize : coreSize * (1.5 + vol * 2 + random(0.2));
+                // 少し回転させる
+                angle += frameCount * 0.05;
+                vertex(cos(angle) * r, sin(angle) * r);
+            }
+            endShape(CLOSE);
+
+            // 3. コア (明滅)
+            // 白熱した中心
+            let corePulse = 200 + sin(frameCount * 0.8) * 55;
+            fill(60, 0, 100, 0.9); // White
+            ellipse(0, 0, coreSize * 0.6);
+
+            pop();
+        }
+
+        // --- Approach Earth Phase ---
+        // 画面右から左の地球に向かって精霊が飛んでいく
+
+        function startApproachEarthPhase() {
+            finalePhase = 'approach_earth';
+            finaleTimer = 0;
+
+            // 背景の星を初期化（流れる星）
+            warpStars = [];
+            for (let i = 0; i < 100; i++) {
+                let s = new WarpStar();
+                s.z = random(width); // ランダムな奥行き
+                warpStars.push(s);
+            }
+
+            // 精霊を画面右外に再配置
+            // 列をなして飛んでいくように、少しづつずらす、あるいはランダムな遅延を持たせる
+            let delay = 0;
+            for (let s of spirits) {
+                s.isShootingStar = true; // トレイルあり
+                s.size = s.originalSize || s.size;
+
+                // 画面右外
+                let startX = width + 200 + random(100, 300);
+                let startY = random(height * 0.2, height * 0.8);
+
+                s.pos = createVector(startX, startY);
+                s.targetPos = createVector(-width * 0.2, height / 2); // 地球の中心へ向かう
+
+                // 移動速度 (3-5秒で画面横断)
+                s.approachSpeed = random(3, 5);
+                s.approachDelay = delay;
+                delay += 30; // 0.5秒ずつずらす
+
+                s.isVisible = false; // 遅延が終わるまで非表示
+                s.finishedApproach = false;
+            }
+        }
+
+        function drawApproachEarth(vol, pitch) {
+            // 背景: 宇宙 (暗い紺)
+            background(230, 80, 5);
+
+            // 星々（左に流れる = 前進している感）
+            push();
+            translate(width / 2, height / 2);
+            // 既存のWarpStarクラスを流用するが、動きは横移動にする
+            // またはシンプルに新規描画
+            for (let i = 0; i < warpStars.length; i++) {
+                let star = warpStars[i];
+                star.x -= 2 + vol * 10; // 左へ流れる
+                if (star.x < -width) {
+                    star.x = width;
+                    star.y = random(-height, height);
+                }
+
+                noStroke();
+                fill(0, 0, 100, map(star.z, 0, width, 1, 0.2));
+                let size = map(star.z, 0, width, 3, 1);
+                ellipse(star.x, star.y, size);
+            }
+            pop();
+
+            // 地球 (画面左端)
+            push();
+            let earthSize = height * 1.5;
+            let earthX = -earthSize * 0.35; // 画面左にはみ出す
+            translate(earthX, height / 2);
+
+            // 地球本体
+            noStroke();
+            fill(220, 80, 60); // Bright Blue
+            ellipse(0, 0, earthSize);
+
+            // 大気
+            fill(200, 50, 100, 0.3);
+            ellipse(0, 0, earthSize * 1.05);
+
+            // 陸地っぽい模様（回転）
+            rotate(frameCount * 0.001);
+            fill(100, 60, 60, 0.5); // Green-ish
+            for (let i = 0; i < 5; i++) {
+                let angle = i * TWO_PI / 5;
+                let r = earthSize * 0.3;
+                ellipse(cos(angle) * r, sin(angle) * r, earthSize * 0.2);
+            }
+            pop();
+
+            // 精霊の更新と描画
+            let allArrived = true;
+
+            // 地球の中心座標（ターゲット）
+            let earthCenter = createVector(earthX, height / 2);
+
+            for (let s of spirits) {
+                if (s.finishedApproach) continue;
+
+                if (finaleTimer > s.approachDelay) {
+                    s.isVisible = true;
+                    allArrived = false;
+
+                    // 地球に向かって移動
+                    let dir = p5.Vector.sub(earthCenter, s.pos);
+                    let dist = dir.mag();
+                    dir.normalize();
+
+                    // 加速しながら進む
+                    s.pos.add(dir.mult(s.approachSpeed * (1 + vol * 2)));
+
+                    // 距離に応じてサイズ縮小 (遠近法)
+                    // 画面右端(dist ~ width) -> scale 1.0
+                    // 地球表面(dist ~ earthSize/2) -> scale 0.1
+                    let maxDist = width + 200; // 開始位置付近
+                    let minDist = 100; // 地球突入付近
+                    let scaleFactor = map(dist, minDist, maxDist, 0.1, 1.0, true);
+
+                    // 描画サイズに適用
+                    let drawSize = s.size * scaleFactor;
+
+                    // トレイル更新
+                    s.trail.push(s.pos.copy());
+                    if (s.trail.length > 10) s.trail.shift();
+
+                    // 描画
+                    push();
+                    translate(s.pos.x, s.pos.y);
+                    scale(scaleFactor); // 全体を縮小
+
+                    // Shooting Star Draw Logic (Simplified copy from class)
+                    noFill();
+                    strokeWeight(s.size * 0.5);
+                    // Trail
+                    for (let i = 0; i < s.trail.length; i++) {
+                        // Trail positions need to be relative to current pos if we translate? 
+                        // Actually standard global trail drawing is better, but scaling is tricky.
+                        // Let's just draw simple trail locally
+                    }
+
+                    // 本体
+                    noStroke();
+                    fill(s.h, s.s, s.b);
+                    // Organic Shape logic needs to be called
+                    // Reuse spirit display by temporarily setting size?
+                    // Better to just call drawOrganicShape directly
+                    drawOrganicShape(0, 0, s.size, s.shapeType, s.dna, 0);
+
+                    pop();
+
+                    // Trail (Global coordinates)
+                    noFill();
+                    strokeWeight(drawSize * 0.5);
+                    for (let i = 0; i < s.trail.length; i++) {
+                        let alpha = map(i, 0, s.trail.length, 0, 0.8);
+                        stroke(s.h, 50, 100, alpha);
+                        if (i > 0) line(s.trail[i - 1].x, s.trail[i - 1].y, s.trail[i].x, s.trail[i].y);
+                    }
+
+                    // 到着判定 (画面左端付近、あるいは地球の表面)
+                    if (s.pos.x < 100) {
+                        s.finishedApproach = true;
+                        s.isVisible = false;
+                    }
+                } else {
+                    allArrived = false; // まだ出番が来ていない
+                }
+            }
+
+            // 全員到着したら次のシーンへ
+            if (allArrived && finaleTimer > 200) { // 最低時間は持たせる
+                startEarthPhase();
+            }
+        }
+
+        function startEarthPhase() {
+            finalePhase = 'earth';
+            finaleTimer = 0;
+            earthY = height + 400;
+        }
+
+        function drawEarthReturn(timer, vol) {
+            background(220, 80, 5, 0.2); // 宇宙から水へ
+
+            // 地球上昇
+            earthY = lerp(earthY, height / 2 + 200, 0.01);
+
+            fill(210, 80, 80); // 青い星
+            noStroke();
+            ellipse(width / 2, earthY, width * 1.5, width * 0.8);
+
+            // 大気
+            fill(200, 50, 100, 0.3);
+            ellipse(width / 2, earthY, width * 1.6, width * 0.9);
+
+            // ホワイトアウト準備
+            if (timer > 500) {
+                let alpha = map(timer, 500, 600, 0, 1);
+                fill(0, 0, 100, alpha);
+                rect(0, 0, width, height);
+            }
+        }
+
+        function endFinale() {
+            // おうちに帰還
+            // ★変更: 精霊を消さずに、画面内に戻す
+            isFinale = false;
+            finalePhase = 'idle';
+            document.getElementById('btn-finale').style.backgroundColor = 'transparent';
+            document.getElementById('btn-summon').classList.remove('hidden');
+
+            for (let s of spirits) {
+                s.isShootingStar = false;
+                s.isVisible = true;
+                s.trail = [];
+                // 通常の浮遊速度に戻す
+                s.vel = p5.Vector.random2D().mult(random(1, 3));
+                // 画面内にランダムに配置（お池に帰ってきた演出）
+                s.pos = createVector(random(width * 0.1, width * 0.9), random(height * 0.1, height * 0.9));
+            }
+        }
+
+        function resetSpiritsImpl() {
+            for (let s of spirits) {
+                if (s.sound) s.sound.dispose();
+            }
+            spirits = [];
+            isPlayingAnySound = false;
+            playingSpirit = null;
+        }
+
+
+        // --- クラス定義 ---
+
+
+
+
+        class Ripple {
+            constructor(x, y, amp) {
+                this.x = x; this.y = y;
+                this.r = 50;
+                this.maxR = map(amp, 0, 1, 200, 800);
+                this.alpha = 1.0;
+                this.speed = map(amp, 0, 1, 5, 20);
+                this.col = color(200, 50, 100);
+            }
+            update() { this.r += this.speed; this.alpha -= 0.02; }
+            display() {
+                noFill();
+                strokeWeight(3);
+                stroke(hue(this.col), saturation(this.col), brightness(this.col), this.alpha);
+                ellipse(this.x, this.y, this.r * 2);
+            }
+            isDead() { return this.alpha <= 0; }
+        }
+
+        class Spirit {
+            constructor(x, y, h, s, b, size, shapeType, faceType, eyeType, dna, sound) {
+                this.pos = createVector(x, y);
+                this.vel = p5.Vector.random2D().mult(random(1, 3));
+                this.h = h; this.s = s; this.b = b;
+                this.size = constrain(size, 40, MAX_SPIRIT_SIZE);
+                this.shapeType = shapeType;
+                this.faceType = faceType;
+                this.eyeType = eyeType;
+                this.dna = dna;
+                this.sound = sound;
+
+                this.noiseOffset = random(1000);
+                this.isVisible = true;
+                this.trail = [];
+                this.isShootingStar = false;
+                this.returnTarget = null;
+                this.isPlayingAnim = 0;
+            }
+
+            checkTap(mx, my) {
+                if (!this.isVisible) return false;
+                let d = dist(mx, my, this.pos.x, this.pos.y);
+                if (d < this.size * 0.8) {
+                    this.playSound();
+                    return true;
+                }
+                return false;
+            }
+
+            playSound() {
+                if (isPlayingAnySound) return;
+
+                if (this.sound && this.sound.buffer) {
+                    isPlayingAnySound = true;
+                    playingSpirit = this;
+
+                    // 音声解析機に接続
+                    fft.setInput(this.sound);
+                    amp.setInput(this.sound);
+
+                    this.sound.play();
+                    this.isPlayingAnim = 1.0;
+
+                    this.sound.onended(() => {
+                        isPlayingAnySound = false;
+                        playingSpirit = null;
+                        fft.setInput(mic);
+                    });
+                }
+            }
+
+            applyExplosion() {
+                this.isShootingStar = true;
+                let center = createVector(width / 2, height / 2);
+                let dir = p5.Vector.sub(this.pos, center);
+                dir.normalize();
+                let speed = random(15, 25);
+                this.vel = dir.mult(speed);
+                this.vel.rotate(random(-0.2, 0.2));
+            }
+
+            startReturn() {
+                this.isVisible = true;
+                this.isShootingStar = true;
+                this.pos = createVector(random(width, width + 200), random(-200, 0));
+                let margin = 100;
+                this.returnTarget = createVector(random(margin, width - margin), random(margin, height - margin));
+                this.vel = p5.Vector.sub(this.returnTarget, this.pos);
+                this.vel.setMag(random(10, 15));
+                this.trail = [];
+            }
+
+            update() {
+                if (this.isPlayingAnim > 0) {
+                    this.isPlayingAnim -= 0.05;
+                    if (this.isPlayingAnim < 0) this.isPlayingAnim = 0;
+                }
+
+                if (this.isShootingStar) {
+                    this.pos.add(this.vel);
+                    this.trail.push(this.pos.copy());
+                    if (this.trail.length > 10) this.trail.shift();
+
+                    if (finalePhase === 'returning' && this.returnTarget) {
+                        let d = this.pos.dist(this.returnTarget);
+                        if (d < 30) {
+                            this.isShootingStar = false;
+                            this.returnTarget = null;
+                            this.vel = p5.Vector.random2D().mult(random(1, 3));
+                            this.trail = [];
+                        }
+                    }
+                } else {
+                    this.pos.add(this.vel);
+                    let margin = this.size / 2;
+                    if (this.pos.x < margin || this.pos.x > width - margin) this.vel.x *= -1;
+                    if (this.pos.y < margin || this.pos.y > height - margin) this.vel.y *= -1;
+
+                    this.pos.x += map(noise(this.noiseOffset), 0, 1, -1, 1);
+                    this.pos.y += map(noise(this.noiseOffset + 100), 0, 1, -1, 1);
+                    this.noiseOffset += 0.01;
+                }
+            }
+
+            gather(tx, ty, energy) {
+                let target = createVector(tx, ty);
+                let force = p5.Vector.sub(target, this.pos);
+                let dist = force.mag();
+                force.setMag(map(dist, 0, width, 0, 10));
+                this.pos.add(force);
+                let rot = createVector(this.pos.y - ty, tx - this.pos.x);
+                rot.setMag(3 + energy * 10);
+                this.pos.add(rot);
+                this.trail = [];
+            }
+
+            display() {
+                if (this.isShootingStar) {
+                    noFill();
+                    strokeWeight(this.size * 0.5);
+                    for (let i = 0; i < this.trail.length; i++) {
+                        let alpha = map(i, 0, this.trail.length, 0, 0.8);
+                        stroke(this.h, 50, 100, alpha);
+                        if (i > 0) line(this.trail[i - 1].x, this.trail[i - 1].y, this.trail[i].x, this.trail[i].y);
+                    }
+                }
+
+                push();
+                translate(this.pos.x, this.pos.y);
+
+                let breath = sin(frameCount * 0.05 + this.dna.seed) * 5;
+                if (this.isShootingStar) breath = 0;
+
+                let playScale = 1.0 + Math.sin(this.isPlayingAnim * PI) * 0.3;
+                scale(playScale);
+
+                noStroke();
+                if (this.isShootingStar) {
+                    fill(this.h, 20, 100, 0.9);
+                    drawingContext.shadowBlur = 40;
+                    drawingContext.shadowColor = color(this.h, 100, 100);
+                } else {
+                    fill(this.h, this.s, this.b, 0.8);
+                    drawingContext.shadowBlur = 20;
+                    drawingContext.shadowColor = color(this.h, 100, 100);
+                }
+
+                if (this.isShootingStar) rotate(frameCount * 0.2);
+                else rotate(this.dna.angleOffset + sin(frameCount * 0.02) * 0.1);
+
+                drawOrganicShape(0, 0, this.size, this.shapeType, this.dna, breath);
+
+                drawingContext.shadowBlur = 0;
+
+                let eyeOffsetX = (this.size * 0.45) * 0.4;
+                let eyeOffsetY = -(this.size * 0.45) * 0.2;
+
+                if (this.shapeType === 'spiky') { eyeOffsetX *= 0.7; eyeOffsetY *= 0.7; }
+
+                fill(0, 0, 100); noStroke();
+                let eyeSize = Math.max(8, this.size * 0.15);
+
+                if (this.isPlayingAnim > 0) eyeSize *= 1.2;
+
+                if (this.eyeType === 'wink') {
+                    ellipse(-eyeOffsetX, eyeOffsetY, eyeSize);
+                    fill(0); ellipse(-eyeOffsetX, eyeOffsetY, eyeSize * 0.3);
+                    noFill(); stroke(0, 0, 100); strokeWeight(2);
+                    arc(eyeOffsetX, eyeOffsetY, eyeSize, eyeSize, PI, TWO_PI);
+                } else if (this.eyeType === 'big') {
+                    ellipse(-eyeOffsetX, eyeOffsetY, eyeSize * 1.5); ellipse(eyeOffsetX, eyeOffsetY, eyeSize * 1.5);
+                    fill(0); ellipse(-eyeOffsetX, eyeOffsetY, eyeSize * 0.5); ellipse(eyeOffsetX, eyeOffsetY, eyeSize * 0.5);
+                } else {
+                    ellipse(-eyeOffsetX, eyeOffsetY, eyeSize); ellipse(eyeOffsetX, eyeOffsetY, eyeSize);
+                    fill(0); ellipse(-eyeOffsetX, eyeOffsetY, eyeSize * 0.3); ellipse(eyeOffsetX, eyeOffsetY, eyeSize * 0.3);
+                }
+
+                noFill(); stroke(0, 0, 100); strokeWeight(2);
+                let mouthY = eyeSize * 0.8;
+
+                if (this.faceType === 'smile') arc(0, mouthY, eyeSize * 1.5, eyeSize, 0, PI);
+                else if (this.faceType === 'open') ellipse(0, mouthY + 3, eyeSize, eyeSize);
+                else if (this.faceType === 'line') line(-eyeSize * 0.5, mouthY + 3, eyeSize * 0.5, mouthY + 3);
+                else if (this.faceType === 'zigzag') {
+                    beginShape(); vertex(-6, mouthY); vertex(-3, mouthY + 3); vertex(0, mouthY); vertex(3, mouthY + 3); vertex(6, mouthY); endShape();
+                } else if (this.faceType === 'cat') {
+                    beginShape(); vertex(-5, mouthY + 3); vertex(0, mouthY); vertex(5, mouthY + 3); endShape();
+                }
+
+                pop();
+            }
+
+            isOffScreen() {
+                return (this.pos.x < -this.size * 2 || this.pos.x > width + this.size * 2 ||
+                    this.pos.y < -this.size * 2 || this.pos.y > height + this.size * 2);
+            }
+        }
+
+        function resetSpirits() {
+            if (confirm('みんな を おうちに かえしますか？')) {
+                resetSpiritsImpl();
+                isFinale = false;
+                finalePhase = 'idle';
+            }
+        }
+
+        function triggerFinale() {
+            isFinale = !isFinale;
+            if (isFinale) {
+                finalePhase = 'gathering'; // 最初のフェーズ
+                finaleTimer = 0;
+
+                document.getElementById('btn-summon').classList.add('hidden');
+                // もし生成中ならキャンセル
+                if (isListeningForSpirit) {
+                    isListeningForSpirit = false;
+                    updateSummonButtonUI();
+                }
+            } else {
+                // 強制キャンセル
+                finalePhase = 'idle';
+                for (let s of spirits) {
+                    s.isShootingStar = false;
+                    s.isVisible = true;
+                    s.trail = [];
+                    if (s.vel.mag() > 5) s.vel = p5.Vector.random2D().mult(random(1, 3));
+                }
+                document.getElementById('btn-summon').classList.remove('hidden');
+            }
+
+            let btn = document.getElementById('btn-finale');
+            btn.style.backgroundColor = isFinale ? 'rgba(255,255,255,0.3)' : 'transparent';
+        }
+
+        function startSoilPhase() {
+            finalePhase = 'soil';
+            finaleTimer = 0;
+
+            // 精霊の状態リセット & 画面内収容
+            for (let s of spirits) {
+                s.isShootingStar = false;
+                s.vx = 0; s.vy = 0; // Legacy velocity clear
+                s.isGrounded = false;
+
+                // 速度リセット（重力で自然に動くので初速は0）
+                s.vel = createVector(0, 0);
+
+                // 画面外にいる場合は画面中央付近にランダム再配置
+                let margin = s.size;
+                if (s.pos.x < margin || s.pos.x > width - margin ||
+                    s.pos.y < margin || s.pos.y > height - margin ||
+                    isNaN(s.pos.x) || isNaN(s.pos.y)) {
+                    s.pos = createVector(
+                        random(width * 0.2, width * 0.8),
+                        random(height * 0.2, height * 0.8)
+                    );
+                }
+            }
+        }
+
+        function drawSoil(vol, pitch) {
+            // 背景: 土の中 (茶色系)
+            background(30, 60, 20);
+
+            // 土のテクスチャっぽい粒子を描画
+            noStroke();
+            fill(30, 40, 40, 0.5);
+            for (let i = 0; i < 50; i++) {
+                let x = (frameCount * 2 * (i % 2 === 0 ? 1 : -1) + i * 50) % width;
+                if (x < 0) x += width;
+                let y = (i * 30 + frameCount) % height;
+                ellipse(x, y, 4);
+            }
+
+            // デバッグ情報表示
+            if (permissionState !== 'granted' && permissionState !== 'unsupported') {
+                fill(255);
+                textSize(16);
+                textAlign(LEFT, TOP);
+                text(`Motion Permission: ${permissionState}`, 20, 20);
+                text(`Tap screen to enable motion`, 20, 40);
+            }
+            if (true) { // デバッグ用に値を表示
+                fill(255);
+                textSize(12);
+                textAlign(LEFT, TOP);
+                text(`Rotation: X=${rotationX.toFixed(2)}, Y=${rotationY.toFixed(2)}`, 20, 60);
+                text(`Permission: ${permissionState}`, 20, 80);
+            }
+
+            // 重力計算 (DeviceOrientation)
+            // rotationX (beta): 左右 (-180 to 180) -> 画面のY軸 (今回は0基準)
+            // rotationY (gamma): 前後 (-90 to 90) -> 画面のX軸 (今回は-90基準)
+
+            // ユーザー指定のニュートラル状態: X=0, Y=-90 (iPad横向き・垂直)
+            // ここを基準(0,0)として、傾きを重力に変換する
+
+            let gx = 0;
+            let gy = 0;
+
+            if (window.rotationY !== undefined && window.rotationX !== undefined) {
+                // X (beta): 0付近で推移
+                // Y (gamma): -90付近で推移
+
+                // X: 0基準、±30度で左右の重力
+                gx = constrain(map(rotationX, -30, 30, -1, 1), -1, 1);
+
+                // Y: -90=下(1), -45=無重力(0), 0=上(-1), 0~90=無反応(0)
+                if (rotationY > 0) {
+                    gy = 0;
+                } else {
+                    gy = constrain(map(rotationY, -90, 0, 1, -1), -1, 1);
+                }
+            }
+
+            // 重力感度
+            let gravityStrength = 0.5;
+            let gravity = createVector(gx, gy).mult(gravityStrength);
+
+            // 惑星描画
+            drawSoilPlanet(vol);
+
+            let center = createVector(width / 2, height / 2);
+            let planetSize = Math.min(width, height) * 0.3;
+            let planetRadius = planetSize / 2;
+            let bounceRadius = planetRadius * 1.1; // 少し余裕を持って弾く
+
+            // 物理演算ループ (重力 -> 速度制限 -> 移動 -> 衝突 -> 壁)
+            const MAX_SPEED = 15;
+
+            for (let s of spirits) {
+                // 1. 重力適用
+                s.vel.add(gravity);
+
+                // 2. 抵抗
+                s.vel.mult(0.98);
+
+                // 3. 速度上限（壁貫通防止）
+                if (s.vel.mag() > MAX_SPEED) {
+                    s.vel.setMag(MAX_SPEED);
+                }
+
+                // 4. 位置更新
+                s.pos.add(s.vel);
+
+                // 5. 中央惑星との衝突
+                let d = p5.Vector.dist(s.pos, center);
+                if (d < bounceRadius) {
+                    // NaNガード: 完全に同一座標の場合はランダム方向
+                    let normal;
+                    if (d < 1) {
+                        normal = p5.Vector.random2D();
+                    } else {
+                        normal = p5.Vector.sub(s.pos, center).normalize();
+                    }
+
+                    // 位置補正 (めり込み防止)
+                    s.pos = p5.Vector.add(center, p5.Vector.mult(normal, bounceRadius));
+
+                    // 反射ベクトル計算
+                    let velAlongNormal = s.vel.dot(normal);
+
+                    // 衝突している場合のみ反射
+                    if (velAlongNormal < 0) {
+                        let jImpulse = -(1 + 0.8) * velAlongNormal;
+                        let impulse = p5.Vector.mult(normal, jImpulse);
+                        s.vel.add(impulse);
+                        // バンパー効果（控えめ）
+                        s.vel.add(p5.Vector.mult(normal, 3 + vol * 5));
+                    }
+                    s.isPlayingAnim = 1.0;
+                }
+            }
+
+            // 6. 精霊同士の衝突 (位置補正と速度交換)
+            for (let i = 0; i < spirits.length; i++) {
+                for (let j = i + 1; j < spirits.length; j++) {
+                    let s1 = spirits[i];
+                    let s2 = spirits[j];
+                    let d = p5.Vector.dist(s1.pos, s2.pos);
+                    let minDist = (s1.size + s2.size) / 2;
+
+                    if (d < minDist) {
+                        // NaNガード: 完全に同一座標の場合はランダム方向に強制分離
+                        let normal;
+                        if (d < 0.01) {
+                            normal = p5.Vector.random2D();
+                            d = 0.01;
+                        } else {
+                            normal = p5.Vector.sub(s1.pos, s2.pos).normalize();
+                        }
+                        let overlap = minDist - d;
+
+                        // 位置補正 (重ならないように)
+                        let correction = p5.Vector.mult(normal, overlap * 0.5);
+                        s1.pos.add(correction);
+                        s2.pos.sub(correction);
+
+                        // 速度衝突応答
+                        let relativeVel = p5.Vector.sub(s1.vel, s2.vel);
+                        let velAlongNormal = relativeVel.dot(normal);
+
+                        // お互いに向かっている場合のみ計算
+                        if (velAlongNormal < 0) {
+                            let restitution = 0.9; // 反発係数
+                            let jImpulse = -(1 + restitution) * velAlongNormal;
+                            jImpulse /= 2; // 等質量と仮定
+
+                            let impulse = p5.Vector.mult(normal, jImpulse);
+                            s1.vel.add(impulse);
+                            s2.vel.sub(impulse);
+                        }
+                    }
+                }
+            }
+
+            // 7. NaN安全ネット（壁チェック前に回復）
+            for (let s of spirits) {
+                if (isNaN(s.pos.x) || isNaN(s.pos.y) || isNaN(s.vel.x) || isNaN(s.vel.y)) {
+                    s.pos = createVector(random(width * 0.3, width * 0.7), random(height * 0.3, height * 0.7));
+                    s.vel = createVector(0, 0);
+                }
+            }
+
+            // 8. 壁バウンド（最後に必ず実行して画面内へ）
+            for (let s of spirits) {
+                let margin = s.size / 2;
+
+                // 左端
+                if (s.pos.x < margin) {
+                    s.pos.x = margin;
+                    if (s.vel.x < 0) s.vel.x *= -0.8;
+                }
+                // 右端
+                if (s.pos.x > width - margin) {
+                    s.pos.x = width - margin;
+                    if (s.vel.x > 0) s.vel.x *= -0.8;
+                }
+                // 上端
+                if (s.pos.y < margin) {
+                    s.pos.y = margin;
+                    if (s.vel.y < 0) s.vel.y *= -0.8;
+                }
+                // 下端
+                if (s.pos.y > height - margin) {
+                    s.pos.y = height - margin;
+                    if (s.vel.y > 0) s.vel.y *= -0.8;
+                }
+            }
+
+            // 描画
+            for (let s of spirits) {
+                s.display();
+            }
+        }
+
+        function drawSoilPlanet(vol) {
+            push();
+            translate(width / 2, height / 2);
+
+            let size = Math.min(width, height) * 0.3;
+            let radius = size / 2;
+
+            // 12角形 (Dodecagon)
+            noStroke();
+            fill(30, 60, 60); // 土色 (Brown)
+
+            // 声で震える
+            if (vol > 0.05) {
+                rotate(random(-0.05, 0.05));
+                scale(1.0 + vol * 0.2);
+            }
+
+            beginShape();
+            for (let i = 0; i < 12; i++) {
+                let angle = map(i, 0, 12, 0, TWO_PI);
+                vertex(cos(angle) * radius, sin(angle) * radius);
+            }
+            endShape(CLOSE);
+
+            // 模様 (年輪や層のようなイメージ)
+            noFill();
+            stroke(30, 40, 80, 0.5);
+            strokeWeight(2);
+            for (let k = 1; k < 4; k++) {
+                let r = radius * (1 - k * 0.2);
+                beginShape();
+                for (let i = 0; i < 12; i++) {
+                    let angle = map(i, 0, 12, 0, TWO_PI);
+                    vertex(cos(angle) * r, sin(angle) * r);
+                }
+                endShape(CLOSE);
+            }
+
+            // コア
+            fill(40, 80, 80); // Gold/Jewel embedded in soil
+            noStroke();
+            ellipse(0, 0, radius * 0.3);
+
+            pop();
+        }
+
+        let permissionState = 'idle'; // idle, granted, denied, unsupported
+
+        async function requestMotionPermission(isExplicit) {
+            // Check for HTTPS
+            if (location.protocol !== 'https:' && location.hostname !== 'localhost') {
+                alert('Motion sensors require HTTPS.');
+                permissionState = 'error';
+                return;
+            }
+
+            try {
+                // Request Orientation First
+                let orientationResp = 'granted';
+                if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
+                    orientationResp = await DeviceOrientationEvent.requestPermission();
+                }
+
+                // Request Motion Second (User gesture should persist if chained quickly)
+                let motionResp = 'granted';
+                if (typeof DeviceMotionEvent !== 'undefined' && typeof DeviceMotionEvent.requestPermission === 'function') {
+                    motionResp = await DeviceMotionEvent.requestPermission();
+                }
+
+                console.log('Permissions:', orientationResp, motionResp);
+
+                if (orientationResp === 'granted' && motionResp === 'granted') {
+                    permissionState = 'granted';
+                    document.getElementById('btn-motion').style.display = 'none';
+                    // alert('Motion sensors enabled!'); // Success feedback
+                } else {
+                    permissionState = 'denied';
+                    alert(`Permission denied.Orientation: ${orientationResp}, Motion: ${motionResp}`);
+                }
+            } catch (e) {
+                console.error(e);
+                permissionState = 'error';
+                // Don't alert if triggered automatically, only if user clicked button?
+                // Or customize alert
+                if (e.name === 'NotAllowedError') {
+                    // User gesture required
+                    // If called from button click (event object exists), show alert
+                    // If called automatically (isExplicit undefined or false), just show button silently
+                    if (isExplicit) {
+                        alert('Please tap the "Enable Motion" button to enable sensors.');
+                    }
+                    document.getElementById('btn-motion').style.display = 'block';
+                } else {
+                    alert('Error requesting permission: ' + e);
+                }
+            }
+        }
+
+        // 初期化時にボタンイベント設定
+        window.addEventListener('load', () => {
+            // HTTPSチェック
+            if (location.protocol !== 'https:' && location.hostname !== 'localhost') {
+                alert('⚠️ Motion sensors require HTTPS. Please use a secure connection.');
+            }
+            const btnMic = document.getElementById('btn-mic');
+            if (btnMic) {
+                btnMic.addEventListener('click', () => {
+                    if (getAudioContext().state !== 'running') {
+                        getAudioContext().resume();
+                    }
+                    // Additional mic logic if needed
+                    console.log('Mic button clicked');
+                });
+            }
+
+            const btnMotion = document.getElementById('btn-motion');
+            if (btnMotion) {
+                btnMotion.addEventListener('click', requestMotionPermission);
+                // iOSかどうか簡易判定してボタン表示制御（厳密にはUserAgent等で）
+                if (typeof DeviceOrientationEvent !== 'undefined' || typeof DeviceMotionEvent !== 'undefined') {
+                    btnMotion.style.display = 'block';
+                }
+            }
+        });
+
+        function touchStarted(e) {
+            // Check if touch is on a button or UI element
+            if (e && e.target && (e.target.tagName === 'BUTTON' || e.target.closest('button') || e.target.closest('.hidden-control'))) {
+                return true; // Allow default behavior (click)
+            }
+
+            // Resume Audio Context if needed
+            if (getAudioContext().state !== 'running') {
+                getAudioContext().resume();
+            }
+
+            // Check Spirit Taps
+            let consumed = false;
+            for (let i = spirits.length - 1; i >= 0; i--) {
+                if (spirits[i].checkTap(mouseX, mouseY)) {
+                    consumed = true;
+                }
+            }
+
+            // Prevent default only if we interacted with game world
+            if (consumed) {
+                return false;
+            }
+
+            // Otherwise allow default (scroll, zoom, or other UI interactions)
+            return true;
+        }
+
+        // Improved Magma Class
+        class MagmaEruptionV2 {
+            constructor(planetSize, isReactive) {
+                this.angle = random(TWO_PI);
+                this.baseDist = planetSize * 0.5; // Surface
+                this.dist = this.baseDist;
+
+                this.isReactive = isReactive;
+
+                // Animation Params
+                this.maxSize = isReactive ? random(30, 50) : random(15, 30); // Larger
+                this.currentSize = 0;
+
+                this.speed = isReactive ? random(5, 10) : random(1.0, 3.0);
+
+                // Store raw color values
+                this.h = random(320, 360);
+                this.s = 80;
+                this.b = 100;
+
+                this.life = 1.0;
+                this.state = 'bulge'; // bulge, detach, fade
+                this.timer = 0;
+                this.bulgeDuration = isReactive ? 10 : random(30, 60);
+            }
+
+            update() {
+                this.timer++;
+
+                if (this.state === 'bulge') {
+                    // Grow size
+                    let progress = this.timer / this.bulgeDuration;
+                    this.currentSize = lerp(0, this.maxSize, progress);
+
+                    if (this.timer >= this.bulgeDuration) {
+                        this.state = 'detach';
+                        this.timer = 0;
+                    }
+                }
+                else if (this.state === 'detach') {
+                    // Move outward
+                    this.dist += this.speed;
+                    // Slightly pulse size
+                    this.currentSize = this.maxSize + sin(this.timer * 0.2) * 5;
+
+                    // Reactive ones die faster, natural ones float longer
+                    let detachDuration = this.isReactive ? 30 : 80;
+
+                    if (this.timer > detachDuration) {
+                        this.state = 'fade';
+                    }
+                }
+                else if (this.state === 'fade') {
+                    this.dist += this.speed * 0.5;
+                    this.life -= 0.05;
+                    this.currentSize *= 0.95;
+                }
+            }
+
+            display(cx, cy) {
+                let x = cx + cos(this.angle) * this.dist;
+                let y = cy + sin(this.angle) * this.dist;
+
+                noStroke();
+                // Explicit HSB fill
+                fill(this.h, this.s, this.b, this.life);
+
+                ellipse(x, y, this.currentSize);
+            }
+
+            isDead() { return this.life <= 0; }
+        }
+    </script>
+</body>
+
+</html>
