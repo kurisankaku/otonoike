@@ -1159,7 +1159,7 @@
 
                 // Transition Logic
                 // 惑星タップ後、声を出したら -> 落下フェーズへ
-                if (planetTapped && vol > 0.15) {
+                if (planetTapped) {
                     startCrystalFallingPhase();
                 }
             }
@@ -1216,8 +1216,13 @@
                         let groundY = height - 100;
                         if (s.pos.y > groundY) {
                             s.pos.y = groundY;
-                            s.vy = 0;
-                            s.isGrounded = true;
+                            // バウンド：速度を反転し、反発係数で減衰
+                            s.vy = -s.vy * s.bounceRestitution;
+                            // 速度が十分小さくなったら着地とみなす
+                            if (Math.abs(s.vy) < 1.0) {
+                                s.vy = 0;
+                                s.isGrounded = true;
+                            }
                         } else {
                             s.isGrounded = false;
                         }
@@ -1246,7 +1251,7 @@
 
                 // 次のシーンへの遷移 (Electricへ行く前に噴火演出)
                 // 惑星タップ後、声を出したら遷移
-                if (planetTapped && vol > 0.15) {
+                if (planetTapped) {
                     startNebulaEruption();
                 }
             }
@@ -1297,7 +1302,7 @@
             else if (finalePhase === 'electric') {
                 drawElectric(vol, pitch);
 
-                if (planetTapped && vol > 0.15) {
+                if (planetTapped) {
                     startSoilPhase();
                 }
             }
@@ -1306,7 +1311,7 @@
 
                 // 次のシーンへの遷移 (Approach Earth)
                 // 惑星タップ後、声を出したら遷移
-                if (planetTapped && vol > 0.15) {
+                if (planetTapped) {
                     startApproachEarthPhase();
                 }
             }
@@ -1596,6 +1601,7 @@
                 // 物理演算用パラメータ初期化
                 s.vy = 0;
                 s.isGrounded = false;
+                s.bounceRestitution = 0.55;
             }
 
             // マグマパーティクル初期化
