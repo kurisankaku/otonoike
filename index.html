@@ -326,9 +326,32 @@
 
         // フィナーレ用オブジェクト・変
         let warpStars = [];
-        let crystalShapes = [];
+        let waterParticles = [];
+        let waterNoiseOffset = 0;
         let nebulaNoiseOffset = 0;
         let earthY = 0;
+        let planetTapped = false;
+
+        // タイプライターテキストシステム
+        const finaleTexts = {
+            gathering:       '「オトノイケ の せいれい たち が、ひとつ に あつまって きたよ！ なに が はじまる の かな？」',
+            warp:            '「さあ、みんな で ほしぞら へ しゅっぱつ だ！ キラキラ して とっても きれい だね。」',
+            crystal:         '「みてみて！ あめ と ゆきの ほし に ついたよ。 あまつぶ と ゆきが ふって きらいだね！」',
+            crystal_falling: '「おっとっと！ すべりだい みたい に ツルツル すべって おちていく〜！」',
+            nebula:          '「こんど は フワフワ、あったかい マグマ の ほし だね。 ピョンピョン はねて あそぼう！」',
+            nebula_eruption: '「うわあ！ マグマ と 一緒 に おそら へ ドッカーン！ タカクタカク ジャンプ！」',
+            electric:        '「バリバリ ビリビリ！ ここ は かみなり の ほし だ！ ちょっと ビックリ しちゃうね。」',
+            soil:            '「あれれ？ つち の なか に もぐっちゃった！ みんな で コロコロ 転がって あそぼう！」',
+            approach_earth:  '「あ！ 遠くのほうに、わたしたち の アオイ ほし が みえて きたよ！ かえろう、かえろう！」',
+            earth:           '「ただいま！ おうち に かえって きたね。 さあ、大きな 木 の 上 で、みんな で おうた を うたおう！」'
+        };
+        let twText = '';
+        let twDisplayedCount = 0;
+        let twCharTimer = 0;
+        let twFinished = false;
+        let twPostTimer = 0;
+        const TW_CHAR_INTERVAL = 4;  // 4フレーム毎に1文字 (~15文字/秒)
+        const TW_POST_DELAY = 300;   // テキスト完了後5秒(300フレーム@60fps)
 
         // --- Class Definitions (Moved to Top for Safety) ---
         class MagmaEruption {
@@ -623,7 +646,8 @@
             }
 
             // --- 再生中の波形（精霊プレビュー）表示 ---
-            if (isPlayingAnySound && playingSpirit) {
+            // Earthフェーズの歌唱中はプレビューオーバーレイを表示しない
+            if (isPlayingAnySound && playingSpirit && finalePhase !== 'earth') {
                 document.getElementById('message-area').style.display = 'none';
 
                 // 背景を暗転
@@ -936,8 +960,77 @@
             updateSummonButtonUI();
         }
 
+        // --- タイプライターテキストシステム ---
+        function startTypewriter(phase) {
+            twText = finaleTexts[phase] || '';
+            twDisplayedCount = 0;
+            twCharTimer = 0;
+            twFinished = false;
+            twPostTimer = 0;
+        }
+
+        function updateTypewriter() {
+            if (twFinished) {
+                twPostTimer++;
+                return;
+            }
+            twCharTimer++;
+            if (twCharTimer >= TW_CHAR_INTERVAL) {
+                twCharTimer = 0;
+                twDisplayedCount++;
+                if (twDisplayedCount >= twText.length) {
+                    twDisplayedCount = twText.length;
+                    twFinished = true;
+                    twPostTimer = 0;
+                }
+            }
+        }
+
+        function drawTypewriterText() {
+            if (!twText || twDisplayedCount === 0) return;
+
+            let visibleText = twText.substring(0, twDisplayedCount);
+            // 未完了時はカーソルを点滅表示
+            if (!twFinished && frameCount % 40 < 20) {
+                visibleText += '▏';
+            }
+
+            push();
+
+            // 画面下部のダイアログボックス
+            let boxMargin = 30;
+            let boxHeight = 100;
+            let boxY = height - boxHeight - boxMargin;
+            let boxX = boxMargin;
+            let boxW = width - boxMargin * 2;
+
+            // 半透明の暗いボックス
+            noStroke();
+            fill(0, 0, 0, 0.6);
+            rect(boxX, boxY, boxW, boxHeight, 16);
+
+            // ボーダー
+            noFill();
+            stroke(0, 0, 100, 0.3);
+            strokeWeight(1.5);
+            rect(boxX, boxY, boxW, boxHeight, 16);
+
+            // テキスト描画
+            noStroke();
+            fill(0, 0, 100, 0.95);
+            textFont('Hiragino Maru Gothic Pro');
+            let fontSize = Math.min(22, width / 25);
+            textSize(fontSize);
+            textAlign(LEFT, TOP);
+            textLeading(fontSize * 1.5);
+            text(visibleText, boxX + 20, boxY + 18, boxW - 40, boxHeight - 30);
+
+            pop();
+        }
+
         function drawFinale() {
             finaleTimer++;
+            updateTypewriter();
 
             // 音量による基本パラメータ
             let vol = currentVol;
@@ -955,18 +1048,16 @@
                     if (p5.Vector.dist(s.pos, createVector(width / 2, height / 2)) < 50) gatheredCount++;
                 }
 
-                // 集合完了して、かつ声を出したら発進（あるいは一定時間で強制）
-                // ★修正: 5秒経過したら強制的に次のシーンへ
-                if (finaleTimer > 300) {
+                // テキスト完了後5秒で強制遷移、または全員集合+声で早送り
+                if (twFinished && twPostTimer > TW_POST_DELAY) {
                     startWarpPhase();
-                } else if (gatheredCount === spirits.length && vol > 0.1) {
-                    // もし早く集まったら声で早送りも可
+                } else if (twFinished && gatheredCount === spirits.length && vol > 0.1) {
                     startWarpPhase();
                 }
             }
             else if (finalePhase === 'warp') {
                 // ワープ空間
-                background(240, 80, 5, 0.3); // Deep Indigo
+                background(240, 80, 5, 0.2); // Deep Indigo, slower fade for longer trails
 
                 // 星々の流線
                 drawWarpStars(vol);
@@ -1002,6 +1093,15 @@
                 }
                 // 5秒以降: 飛び散る
                 else {
+                    // スピリット退場時にワープ星を追加して視覚密度を維持
+                    if (finaleTimer === 301 && warpStars.length < 400) {
+                        for (let i = 0; i < 100; i++) {
+                            let s = new WarpStar();
+                            s.z = random(width * 0.5, width);
+                            warpStars.push(s);
+                        }
+                    }
+
                     let allSpiritsExited = true;
 
                     for (let s of spirits) {
@@ -1017,9 +1117,9 @@
                         }
                     }
 
-                    // 全員画面外に出たら次のステージへ
-                    if (allSpiritsExited) {
-                        startElectricPhase();
+                    // 全員画面外に出たら＋テキスト完了後5秒で次のステージへ
+                    if (allSpiritsExited && twFinished && twPostTimer > TW_POST_DELAY) {
+                        startCrystalPhase();
                     }
                 }
             }
@@ -1058,8 +1158,8 @@
                 }
 
                 // Transition Logic
-                // 5秒以上経過 ＆ 声を出したら -> 落下フェーズへ
-                if (finaleTimer > 300 && vol > 0.15) {
+                // 惑星タップ後、声を出したら -> 落下フェーズへ
+                if (planetTapped && vol > 0.15) {
                     startCrystalFallingPhase();
                 }
             }
@@ -1081,7 +1181,7 @@
                     }
                 }
 
-                if (allSpiritsExited) {
+                if (allSpiritsExited && twFinished && twPostTimer > TW_POST_DELAY) {
                     startNebulaPhase();
                 }
             }
@@ -1145,8 +1245,8 @@
                 }
 
                 // 次のシーンへの遷移 (Electricへ行く前に噴火演出)
-                // 少し長めに時間をとる (entry 3s + walk time)
-                if (finaleTimer > 600 && vol > 0.15) {
+                // 惑星タップ後、声を出したら遷移
+                if (planetTapped && vol > 0.15) {
                     startNebulaEruption();
                 }
             }
@@ -1190,14 +1290,14 @@
                     }
                 }
 
-                if (allSpiritsExited) {
+                if (allSpiritsExited && twFinished && twPostTimer > TW_POST_DELAY) {
                     startElectricPhase();
                 }
             }
             else if (finalePhase === 'electric') {
                 drawElectric(vol, pitch);
 
-                if (finaleTimer > 600 && vol > 0.15) {
+                if (planetTapped && vol > 0.15) {
                     startSoilPhase();
                 }
             }
@@ -1205,7 +1305,8 @@
                 drawSoil(vol, pitch);
 
                 // 次のシーンへの遷移 (Approach Earth)
-                if (finaleTimer > 800 && vol > 0.15) {
+                // 惑星タップ後、声を出したら遷移
+                if (planetTapped && vol > 0.15) {
                     startApproachEarthPhase();
                 }
             }
@@ -1215,19 +1316,11 @@
             }
             else if (finalePhase === 'earth') {
                 drawEarth(finaleTimer, vol);
-
-                // 精霊たち: 地球(下)へダイブ
-                for (let s of spirits) {
-                    s.isShootingStar = true;
-                    s.pos.y += 10 + vol * 20;
-                    s.pos.x += sin(frameCount * 0.1 + s.noiseOffset) * 5;
-                }
-
-                // ★変更: 5秒以上経過 ＆ 声を出したら（あるいは十分に近づいたら）終了
-                if (finaleTimer > 300 && vol > 0.15) {
-                    endFinale();
-                }
+                // 精霊の更新・描画・遷移は drawEarth() 内で完結
             }
+
+            // テキストを最前面に描画
+            drawTypewriterText();
         }
 
         // --- 各フェーズ開始・描画関数 ---
@@ -1235,9 +1328,10 @@
         function startWarpPhase() {
             finalePhase = 'warp';
             finaleTimer = 0;
+            startTypewriter('warp');
             // ワープスター初期化
             warpStars = [];
-            for (let i = 0; i < 100; i++) warpStars.push(new WarpStar());
+            for (let i = 0; i < 200; i++) warpStars.push(new WarpStar());
         }
 
         function drawWarpStars(vol) {
@@ -1257,6 +1351,10 @@
                 this.y = random(-height, height);
                 this.z = random(width);
                 this.pz = this.z;
+                this.history = [];
+                this.maxTrail = floor(random(3, 8));
+                this.hue = random([0, 200, 220, 240, 280]);
+                this.useTint = random() < 0.3;
             }
             update(speed) {
                 this.z -= 10 + speed;
@@ -1265,121 +1363,199 @@
                     this.x = random(-width, width);
                     this.y = random(-height, height);
                     this.pz = this.z;
+                    this.history = [];
                 }
             }
             display() {
                 let sx = map(this.x / this.z, 0, 1, 0, width);
                 let sy = map(this.y / this.z, 0, 1, 0, height);
-                let r = map(this.z, 0, width, 8, 0);
+                let r = map(this.z, 0, width, 8, 1.5);
 
+                this.history.push({x: sx, y: sy, r: r});
+                if (this.history.length > this.maxTrail) this.history.shift();
+
+                // 先端の光点
                 fill(0, 0, 100);
                 noStroke();
                 ellipse(sx, sy, r, r);
 
-                // 流線
-                let px = map(this.x / this.pz, 0, 1, 0, width);
-                let py = map(this.y / this.pz, 0, 1, 0, height);
-                this.pz = this.z;
+                // 複数セグメントの流線トレイル
+                noFill();
+                for (let i = 1; i < this.history.length; i++) {
+                    let alpha = map(i, 0, this.history.length, 0.2, 0.9);
+                    let w = map(i, 0, this.history.length, r * 0.3, r);
+                    if (this.useTint) {
+                        stroke(this.hue, 30, 100, alpha);
+                    } else {
+                        stroke(0, 0, 100, alpha);
+                    }
+                    strokeWeight(w);
+                    line(this.history[i-1].x, this.history[i-1].y, this.history[i].x, this.history[i].y);
+                }
 
-                stroke(0, 0, 100, 0.5);
-                strokeWeight(r);
-                line(sx, sy, px, py);
+                this.pz = this.z;
             }
         }
 
         function startCrystalPhase() {
             finalePhase = 'crystal';
             finaleTimer = 0;
-            // クリスタル背景用（幾何学模様を散らす）
-            crystalShapes = [];
-            for (let i = 0; i < 30; i++) {
-                crystalShapes.push({
-                    x: random(width), y: random(height),
-                    size: random(10, 40),
-                    type: random() > 0.5 ? 'triangle' : 'rect',
-                    rot: random(TWO_PI),
-                    speed: random(-0.02, 0.02),
-                    col: color(random(180, 260), 40, 90, random(0.3, 0.6))
+            startTypewriter('crystal');
+            planetTapped = false;
+            waterNoiseOffset = 0;
+
+            // 水の惑星背景用: 雨と雪のパーティクル
+            waterParticles = [];
+            for (let i = 0; i < 80; i++) {
+                let isSnow = random() < 0.4;
+                waterParticles.push({
+                    x: random(width),
+                    y: random(-height, height),
+                    type: isSnow ? 'snow' : 'rain',
+                    speedY: isSnow ? random(0.5, 1.5) : random(4, 8),
+                    speedX: isSnow ? random(-0.3, 0.3) : random(-0.5, 0.5),
+                    size: isSnow ? random(3, 7) : random(1, 2),
+                    length: isSnow ? 0 : random(10, 25),
+                    alpha: isSnow ? random(0.4, 0.8) : random(0.3, 0.6),
+                    noiseOff: random(1000),
+                    hue: isSnow ? random(190, 210) : random(200, 220),
                 });
             }
         }
 
         function drawCrystalPlanet(vol, pitch) {
-            // 背景: 宇宙空間
-            background(240, 60, 10, 0.2);
+            // 背景: 深い暗青色の宇宙/深海
+            background(210, 70, 8, 0.15);
 
-            // 背景エフェクト: 幾何学模様
-            for (let c of crystalShapes) {
+            // ノイズオフセット更新（ミスト用）
+            waterNoiseOffset += 0.005 + vol * 0.02;
+
+            // === 雨と雪のパーティクル ===
+            for (let p of waterParticles) {
                 push();
-                translate(c.x, c.y);
 
-                // 声で回転速度変化
-                rotate(c.rot + frameCount * c.speed * (1 + vol * 5));
+                if (p.type === 'rain') {
+                    // 雨: 細い落下ストリーク
+                    let fallSpeed = p.speedY * (1 + vol * 3);
+                    p.y += fallSpeed;
+                    p.x += p.speedX;
 
-                // 声でサイズ脈動
-                let scaleFactor = 1.0 + vol * 1.5;
-                scale(scaleFactor);
-
-                // 声で明るさ変化
-                let alphaVal = alpha(c.col);
-                if (vol > 0.1) alphaVal = 255;
-                fill(hue(c.col), saturation(c.col), brightness(c.col), alphaVal);
-                noStroke();
-
-                if (c.type === 'triangle') {
-                    triangle(0, -c.size, c.size * 0.86, c.size * 0.5, -c.size * 0.86, c.size * 0.5);
+                    let a = p.alpha + vol * 0.3;
+                    stroke(p.hue, 30, 90, a);
+                    strokeWeight(p.size);
+                    line(p.x, p.y, p.x + p.speedX * 2, p.y - p.length * (1 + vol));
                 } else {
-                    rectMode(CENTER);
-                    rect(0, 0, c.size, c.size);
+                    // 雪: ふわふわ漂う白い円
+                    let drift = noise(p.noiseOff + frameCount * 0.01) - 0.5;
+                    p.x += drift * 2 + p.speedX;
+                    p.y += p.speedY * (1 + vol * 1.5);
+                    p.noiseOff += 0.005;
+
+                    let sz = p.size * (1 + vol * 0.8);
+                    let a = p.alpha + vol * 0.2;
+
+                    noStroke();
+                    fill(p.hue, 20, 100, a);
+                    ellipse(p.x, p.y, sz, sz);
                 }
+
                 pop();
+
+                // 画面外に出たら上端にリセット
+                if (p.y > height + 30) {
+                    p.y = random(-50, -10);
+                    p.x = random(width);
+                }
+                if (p.x < -10) p.x = width + 10;
+                if (p.x > width + 10) p.x = -10;
             }
 
+            // === 大気ミストレイヤー ===
+            noStroke();
+            let mistStep = 40;
+            for (let x = 0; x < width; x += mistStep) {
+                for (let y = 0; y < height; y += mistStep) {
+                    let n = noise(x * 0.003, y * 0.003, waterNoiseOffset);
+                    if (n > 0.55) {
+                        let mistAlpha = map(n, 0.55, 1, 0, 0.08);
+                        // 声でミストが晴れる
+                        if (vol > 0.15 && n < 0.6 + vol * 0.3) continue;
+                        fill(200, 40, 80, mistAlpha);
+                        rect(x, y, mistStep, mistStep);
+                    }
+                }
+            }
+
+            // === 水の惑星 ===
             push();
             translate(width / 2, height / 2);
 
-            // 惑星のサイズ: 画面の30%
             let planetSize = Math.min(width, height) * 0.3;
-            // 声でサイズが脈動
-            let pulse = 1.0 + vol * 0.2;
+            let pulse = 1.0 + vol * 0.15;
             scale(pulse);
 
-            // 惑星本体
             noStroke();
-            // グラデーション（重ね塗り）
-            fill(200, 40, 90); // ベース
+
+            // 大気の光輪
+            drawingContext.shadowBlur = 40 + vol * 30;
+            drawingContext.shadowColor = color(200, 60, 80);
+            fill(210, 50, 30, 0.3);
+            ellipse(0, 0, planetSize * 1.2);
+            drawingContext.shadowBlur = 0;
+
+            // 惑星本体（深い海洋ブルー）
+            fill(210, 60, 50);
             ellipse(0, 0, planetSize);
 
-            fill(220, 60, 100, 0.5); // ハイライト層
-            rotate(frameCount * 0.01);
-            ellipse(0, 0, planetSize * 0.95, planetSize * 0.85);
-
-            // クリスタル的な装飾（回転する幾何学模様）
-            stroke(0, 0, 100, 0.5);
-            strokeWeight(2);
-            noFill();
-
-            // 層1
+            // 海面層（回転するアクアブルー）
+            fill(195, 50, 70, 0.5);
             push();
-            rotate(frameCount * 0.02 + vol);
-            rectMode(CENTER);
-            rect(0, 0, planetSize * 0.7, planetSize * 0.7);
+            rotate(frameCount * 0.008);
+            ellipse(0, 0, planetSize * 0.92, planetSize * 0.85);
             pop();
 
-            // 層2
+            // 雲の帯
+            fill(200, 20, 95, 0.15 + vol * 0.1);
             push();
-            rotate(-frameCount * 0.03 - vol);
-            let s = planetSize * 0.6;
-            triangle(0, -s, s * 0.86, s * 0.5, -s * 0.86, s * 0.5);
+            rotate(-frameCount * 0.005);
+            for (let i = -2; i <= 2; i++) {
+                let bandY = i * planetSize * 0.12;
+                let bandW = planetSize * (0.8 - abs(i) * 0.1);
+                let bandH = planetSize * 0.08;
+                ellipse(0, bandY, bandW, bandH);
+            }
             pop();
 
-            // 輝き（高音で強くなる）
-            if (pitch > 1000) {
-                drawingContext.shadowBlur = 50 + vol * 50;
-                drawingContext.shadowColor = color(220, 80, 100);
-            } else {
-                drawingContext.shadowBlur = 20;
-                drawingContext.shadowColor = color(220, 60, 80);
+            // 太陽反射（スペキュラーハイライト）
+            fill(190, 10, 100, 0.25);
+            ellipse(-planetSize * 0.15, -planetSize * 0.15, planetSize * 0.3, planetSize * 0.25);
+
+            // 極地の氷冠
+            fill(190, 15, 95, 0.3);
+            ellipse(0, -planetSize * 0.42, planetSize * 0.35, planetSize * 0.08);
+            ellipse(0, planetSize * 0.42, planetSize * 0.3, planetSize * 0.06);
+
+            // 高音グロー（pitch > 800でシアン発光）
+            if (pitch > 800) {
+                drawingContext.shadowBlur = 30 + vol * 40;
+                drawingContext.shadowColor = color(190, 70, 100);
+                fill(190, 40, 100, 0.15);
+                ellipse(0, 0, planetSize * 0.6);
+                drawingContext.shadowBlur = 0;
+            }
+
+            // 声リアクション波紋
+            if (vol > 0.05) {
+                noFill();
+                strokeWeight(1.5);
+                let rippleCount = floor(vol * 5) + 1;
+                for (let i = 0; i < rippleCount; i++) {
+                    let ripplePhase = (frameCount * 0.03 + i * 0.5) % 1.0;
+                    let rippleSize = planetSize * (0.5 + ripplePhase * 0.6);
+                    let rippleAlpha = (1 - ripplePhase) * (0.2 + vol * 0.3);
+                    stroke(200, 30, 100, rippleAlpha);
+                    ellipse(0, 0, rippleSize, rippleSize * 0.3);
+                }
             }
 
             pop();
@@ -1389,6 +1565,7 @@
         function startCrystalFallingPhase() {
             finalePhase = 'crystal_falling';
             finaleTimer = 0;
+            startTypewriter('crystal_falling');
 
             // 精霊を画面外(上)に再配置
             for (let s of spirits) {
@@ -1405,6 +1582,8 @@
         function startNebulaPhase() {
             finalePhase = 'nebula';
             finaleTimer = 0;
+            startTypewriter('nebula');
+            planetTapped = false;
             nebulaNoiseOffset = 0;
 
             // Nebulaエントリー用に再配置
@@ -1533,6 +1712,7 @@
         function startNebulaEruption() {
             finalePhase = 'nebula_eruption';
             finaleTimer = 0;
+            startTypewriter('nebula_eruption');
 
             for (let s of spirits) {
                 s.originalSize = s.size;
@@ -1546,6 +1726,8 @@
         function startElectricPhase() {
             finalePhase = 'electric';
             finaleTimer = 0;
+            startTypewriter('electric');
+            planetTapped = false;
 
             // 精霊の状態リセット
             for (let s of spirits) {
@@ -1754,6 +1936,7 @@
         function startApproachEarthPhase() {
             finalePhase = 'approach_earth';
             finaleTimer = 0;
+            startTypewriter('approach_earth');
 
             // 背景の星を初期化（流れる星）
             warpStars = [];
@@ -1915,8 +2098,8 @@
                 }
             }
 
-            // 全員到着したら次のシーンへ
-            if (allArrived && finaleTimer > 200) { // 最低時間は持たせる
+            // 全員到着＋テキスト完了後5秒で次のシーンへ
+            if (allArrived && twFinished && twPostTimer > TW_POST_DELAY) {
                 startEarthPhase();
             }
         }
@@ -1924,6 +2107,7 @@
         // --- Earth Phase (New) ---
 
         let treePoints = [];
+        let treeBranches = []; // {x1, y1, x2, y2, weight} の配列
         let singingIndex = -1;
         let singingTimer = 0;
         let whiteoutAlpha = 0;
@@ -1931,56 +2115,70 @@
         function startEarthPhase() {
             finalePhase = 'earth';
             finaleTimer = 0;
+            startTypewriter('earth');
             singingIndex = -1;
             singingTimer = 0;
             whiteoutAlpha = 0;
 
-            // Generate Tree Points
-            // 65% height
-            treePoints = generateTreePoints(width / 2, height, height * 0.65);
+            // 大地の上端Y座標（画面下部20%）
+            let groundY = height * 0.82;
 
-            // Assign target positions to spirits
-            // Randomly shuffle points or just pick random unique ones
+            // 木を生成（枝セグメント + 枝先ポイント）
+            generateTree(width / 2, groundY);
+
+            // 精霊に枝先のターゲットを割り当て
             let availablePoints = [...treePoints];
 
             for (let s of spirits) {
-                s.isShootingStar = true; // Use trail for falling
-                s.earthState = 'falling'; // falling, landed, singing, done
+                s.isShootingStar = false; // 回転なし、トレイルなし
+                s.earthState = 'falling';
+                s.trail = [];
 
-                // Start from top, random X
-                s.pos = createVector(random(width * 0.2, width * 0.8), -random(100, 500));
+                // 画面上部にランダム配置
+                s.pos = createVector(random(width * 0.2, width * 0.8), -random(50, 300));
 
-                // Target: A random point on the tree
+                // ターゲット: 枝先のポイント
                 if (availablePoints.length > 0) {
                     let idx = floor(random(availablePoints.length));
                     s.targetPos = availablePoints[idx].copy();
                     availablePoints.splice(idx, 1);
                 } else {
-                    // Fallback if more spirits than points
-                    s.targetPos = createVector(width / 2 + random(-100, 100), height / 2 + random(-100, 100));
+                    // 精霊が枝先より多い場合: 既存のポイントからランダムに再利用
+                    let idx = floor(random(treePoints.length));
+                    s.targetPos = treePoints[idx].copy();
                 }
 
-                // Falling speed
-                s.fallSpeed = random(5, 10);
+                s.fallSpeed = random(3, 6);
                 s.size = s.originalSize || s.size;
+                s.originalSize = s.size; // 歌唱後のリセット用に保存
             }
         }
 
         function drawEarth(timer, vol) {
-            // 1. Background (Blue Sky)
-            // Gradient from top (Deep Blue) to bottom (Light Blue)
-            setGradient(0, 0, width, height, color(0, 80, 80), color(200, 60, 100)); // HSB
+            let groundY = height * 0.82;
 
-            // 2. Ground (Green Earth)
+            // 1. 青空グラデーション背景
+            setGradient(0, 0, width, height, color(210, 60, 90), color(200, 30, 100));
+
+            // 2. 緑の大地（緩やかなカーブ）
             noStroke();
-            fill(100, 70, 60); // Green
-            // Curved earth surface
-            ellipse(width / 2, height + width * 1.5, width * 3.5, width * 0.5); // Very large ellipse for curvature
+            fill(120, 60, 45);
+            beginShape();
+            vertex(0, height);
+            vertex(0, groundY + 10);
+            // カーブした地表線
+            for (let x = 0; x <= width; x += width / 20) {
+                let curveY = groundY + sin(x / width * PI) * (-height * 0.03);
+                curveVertex(x, curveY);
+            }
+            vertex(width, groundY + 10);
+            vertex(width, height);
+            endShape(CLOSE);
 
-            // 3. Draw Tree
-            drawTree(width / 2, height, height * 0.65);
+            // 3. 木の枝を描画
+            drawTreeBranches();
 
-            // 4. Update & Draw Spirits
+            // 4. 精霊の更新・描画
             let allLanded = true;
 
             for (let i = 0; i < spirits.length; i++) {
@@ -1989,63 +2187,43 @@
                 if (s.earthState === 'falling') {
                     allLanded = false;
 
-                    // Move towards target
+                    // ターゲットに向かって降下
                     let dir = p5.Vector.sub(s.targetPos, s.pos);
                     let d = dir.mag();
 
-                    if (d < 10) {
+                    if (d < 8) {
                         s.earthState = 'landed';
                         s.pos = s.targetPos.copy();
-                        s.isShootingStar = false; // Stop trail
                     } else {
                         dir.normalize();
                         s.pos.add(dir.mult(s.fallSpeed));
-
-                        // Simple visual for falling spirit
-                        s.trail.push(s.pos.copy());
-                        if (s.trail.length > 5) s.trail.shift();
                     }
                 }
                 else if (s.earthState === 'landed') {
-                    // Just sit there
-                    // Gentle sway?
-                    s.pos.x = s.targetPos.x + sin(frameCount * 0.05 + s.noiseOffset) * 2;
-                    s.pos.y = s.targetPos.y + cos(frameCount * 0.05 + s.noiseOffset) * 2;
+                    // 枝先で微揺れ（葉のように）
+                    s.pos.x = s.targetPos.x + sin(frameCount * 0.03 + s.noiseOffset) * 2;
+                    s.pos.y = s.targetPos.y + cos(frameCount * 0.04 + s.noiseOffset) * 1.5;
                 }
                 else if (s.earthState === 'singing') {
-                    // Pulsate and glow
-                    s.size = (s.originalSize || 50) * (1.5 + sin(frameCount * 0.2) * 0.2);
-                    // Emit particles?
+                    s.size = (s.originalSize || 50) * (1.3 + sin(frameCount * 0.2) * 0.15);
                 }
 
                 s.display();
             }
 
-            // 5. Logic: Singing Sequence
+            // 5. 歌唱シーケンス
             if (allLanded && singingIndex === -1) {
-                // Start singing sequence
                 singingIndex = 0;
                 playSpiritSound(singingIndex);
             }
 
             if (singingIndex >= 0 && singingIndex < spirits.length) {
-                // Check if current sound finished (or timeout)
-                // We depend on callback or timer. 
-                // Let's use a timer for safety + visual duration
                 singingTimer++;
-
-                // Visual feedback for current singer
-                // (Handled in loop above via earthState='singing' check if we set it)
-
-                // If we want to ensure only one sings at a time visually:
                 spirits[singingIndex].earthState = 'singing';
 
-                // If duration passed (approx 2-3 sec per spirit) or sound ended logic?
-                // `playingSpirit` is global. if `playingSpirit` becomes null, it finished.
                 if (!playingSpirit && singingTimer > 60) {
-                    // Next
-                    spirits[singingIndex].earthState = 'landed'; // Reset to landed
-                    spirits[singingIndex].size = spirits[singingIndex].originalSize; // Reset size
+                    spirits[singingIndex].earthState = 'landed';
+                    spirits[singingIndex].size = spirits[singingIndex].originalSize || spirits[singingIndex].size;
 
                     singingIndex++;
                     singingTimer = 0;
@@ -2055,21 +2233,7 @@
                 }
             }
 
-            // 6. Whiteout Transition
-            if (singingIndex >= spirits.length) {
-                // All done
-                whiteoutAlpha += 2; // Fade in white
-                if (whiteoutAlpha > 300) { // Wait a bit after full white
-                    endFinale();
-                }
-            }
-
-            // Draw Whiteout Overlay
-            if (whiteoutAlpha > 0) {
-                noStroke();
-                fill(0, 0, 100, map(whiteoutAlpha, 0, 255, 0, 1.0));
-                rect(0, 0, width, height);
-            }
+            // 6. 全員歌い終わっても精霊は木の上に残る
         }
 
         function playSpiritSound(idx) {
@@ -2089,90 +2253,88 @@
             }
         }
 
-        // --- Tree Generation (Refined) ---
-        function generateTreePoints(cx, cy, totalHeight) {
-            let points = [];
-            // Use a deterministic random for consistent tree structure if needed, 
-            // but for now random is fine as it's generated once per phase start.
+        // --- Tree Generation (Natural Bare Tree) ---
+        function generateTree(cx, groundY) {
+            treeBranches = [];
+            treePoints = [];
 
-            // Recursive function to generate points
-            function branch(x, y, len, angle, depth) {
-                let endX = x + cos(angle) * len;
-                let endY = y + sin(angle) * len;
+            let minDim = Math.min(width, height);
+            let trunkHeight = minDim * 0.25;
+            let trunkWeight = minDim * 0.025;
 
-                if (depth === 0) {
-                    points.push(createVector(endX, endY));
-                    return;
-                }
+            // 幹
+            let trunkTopY = groundY - trunkHeight;
+            treeBranches.push({
+                x1: cx, y1: groundY,
+                x2: cx, y2: trunkTopY,
+                weight: trunkWeight
+            });
 
-                // Branching
-                let subLen = len * 0.75; // Slower decay for fuller tree
-                let angleOffset = PI / 5;
+            // 幹の途中（60%の高さ）から最初の分岐を出す
+            let midY = groundY - trunkHeight * 0.6;
 
-                // Deterministic branching for perfect alignment with visual tree
-                branch(endX, endY, subLen, angle - angleOffset, depth - 1);
-                branch(endX, endY, subLen, angle + angleOffset, depth - 1);
+            // 幹の途中から左右に1本ずつ中枝を出す
+            addBranch(cx, midY, trunkHeight * 0.35, -PI / 2 - PI / 4 + random(-0.15, 0.15), trunkWeight * 0.5, 2);
+            addBranch(cx, midY, trunkHeight * 0.3, -PI / 2 + PI / 3 + random(-0.15, 0.15), trunkWeight * 0.45, 2);
+
+            // 幹の上端から主幹枝を3本
+            addBranch(cx, trunkTopY, trunkHeight * 0.55, -PI / 2 - PI / 5 + random(-0.1, 0.1), trunkWeight * 0.65, 3);
+            addBranch(cx, trunkTopY, trunkHeight * 0.5, -PI / 2 + random(-0.1, 0.1), trunkWeight * 0.6, 3);
+            addBranch(cx, trunkTopY, trunkHeight * 0.5, -PI / 2 + PI / 5 + random(-0.1, 0.1), trunkWeight * 0.6, 3);
+        }
+
+        function addBranch(x, y, len, angle, weight, depth) {
+            let endX = x + cos(angle) * len;
+            let endY = y + sin(angle) * len;
+
+            treeBranches.push({
+                x1: x, y1: y,
+                x2: endX, y2: endY,
+                weight: weight
+            });
+
+            if (depth <= 0) {
+                treePoints.push(createVector(endX, endY));
+                return;
             }
 
-            // Trunk
-            let startX = cx;
-            let startY = cy;
-            let trunkLen = totalHeight * 0.25;
-            let trunkEndY = startY - trunkLen;
+            // 子枝の数: 2〜3本
+            let numChildren = (depth >= 3) ? 3 : 2;
 
-            // Start splitting
-            // Depth 6 = 64 tips. Sufficient for most users.
-            branch(startX, trunkEndY, trunkLen * 0.75, -PI / 2, 6);
+            // 各子枝の角度を分散させる
+            let baseSpread = PI / 4;
+            for (let i = 0; i < numChildren; i++) {
+                // 均等に角度を配分し、ランダム揺らぎを追加
+                let t = numChildren === 1 ? 0 : map(i, 0, numChildren - 1, -1, 1);
+                let childAngle = angle + t * baseSpread + random(-0.2, 0.2);
 
-            return points;
+                // 枝が下向きにならないようにクランプ（水平より上に保つ）
+                if (childAngle > -0.1) childAngle = -0.1 - random(0.1, 0.3);
+                if (childAngle < -PI + 0.1) childAngle = -PI + 0.1 + random(0.1, 0.3);
+
+                let childLen = len * random(0.6, 0.75);
+                let childWeight = weight * random(0.55, 0.7);
+
+                addBranch(endX, endY, childLen, childAngle, childWeight, depth - 1);
+            }
         }
 
-        function drawTree(cx, cy, totalHeight) {
-            push();
-            translate(cx, cy);
-
-            // Draw Trunk
-            stroke(60, 40, 30); // Dark Brown
-            strokeWeight(totalHeight * 0.04);
-            line(0, 0, 0, -totalHeight * 0.25);
-            translate(0, -totalHeight * 0.25);
-
-            // Recursive Branch Drawing
-            // Must strictly match generateTreePoints parameters
-            drawBranch(totalHeight * 0.25 * 0.75, -PI / 2, 6, totalHeight * 0.04);
-
-            pop();
-        }
-
-        function drawBranch(len, angle, depth, weight) {
-            if (depth === 0) return;
-
-            push();
-            rotate(angle + PI / 2); // Relative
-
-            strokeWeight(weight);
-            stroke(60, 40, 30);
-            line(0, 0, 0, -len);
-            translate(0, -len);
-
-            let subWeight = weight * 0.7;
-            let subLen = len * 0.75; // Match Generation
-            let angleOffset = PI / 5; // Match Generation
-
-            push();
-            drawBranch(subLen, -angleOffset, depth - 1, subWeight);
-            pop();
-
-            push();
-            drawBranch(subLen, angleOffset, depth - 1, subWeight);
-            pop();
-
-            pop();
+        function drawTreeBranches() {
+            for (let b of treeBranches) {
+                stroke(30, 50, 35);
+                strokeWeight(b.weight);
+                strokeCap(ROUND);
+                line(b.x1, b.y1, b.x2, b.y2);
+            }
         }
 
         function endFinale() {
             isFinale = false;
             finalePhase = 'idle';
+            twText = '';
+            twDisplayedCount = 0;
+            twFinished = false;
+            twPostTimer = 0;
             document.getElementById('btn-finale').style.backgroundColor = 'transparent';
             document.getElementById('btn-summon').classList.remove('hidden');
 
@@ -2438,6 +2600,10 @@
                 resetSpiritsImpl();
                 isFinale = false;
                 finalePhase = 'idle';
+                twText = '';
+                twDisplayedCount = 0;
+                twFinished = false;
+                twPostTimer = 0;
             }
         }
 
@@ -2446,6 +2612,7 @@
             if (isFinale) {
                 finalePhase = 'gathering'; // 最初のフェーズ
                 finaleTimer = 0;
+                startTypewriter('gathering');
 
                 document.getElementById('btn-summon').classList.add('hidden');
                 // もし生成中ならキャンセル
@@ -2456,6 +2623,10 @@
             } else {
                 // 強制キャンセル
                 finalePhase = 'idle';
+                twText = '';
+                twDisplayedCount = 0;
+                twFinished = false;
+                twPostTimer = 0;
                 for (let s of spirits) {
                     s.isShootingStar = false;
                     s.isVisible = true;
@@ -2472,6 +2643,8 @@
         function startSoilPhase() {
             finalePhase = 'soil';
             finaleTimer = 0;
+            startTypewriter('soil');
+            planetTapped = false;
 
             // 精霊の状態リセット & 画面内収容
             for (let s of spirits) {
@@ -2825,6 +2998,16 @@
             // Resume Audio Context if needed
             if (getAudioContext().state !== 'running') {
                 getAudioContext().resume();
+            }
+
+            // フィナーレ中: 惑星タップ判定
+            if (isFinale && (finalePhase === 'crystal' || finalePhase === 'nebula' || finalePhase === 'electric' || finalePhase === 'soil')) {
+                let planetRadius = Math.min(width, height) * 0.15;
+                let d = dist(mouseX, mouseY, width / 2, height / 2);
+                if (d < planetRadius) {
+                    planetTapped = true;
+                    return false;
+                }
             }
 
             // Check Spirit Taps
