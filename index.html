@@ -1019,7 +1019,7 @@
 
                     // 全員画面外に出たら次のステージへ
                     if (allSpiritsExited) {
-                        startCrystalPhase();
+                        startElectricPhase();
                     }
                 }
             }
@@ -1214,7 +1214,7 @@
                 // Transition is handled inside drawApproachEarth
             }
             else if (finalePhase === 'earth') {
-                drawEarthReturn(finaleTimer, vol);
+                drawEarth(finaleTimer, vol);
 
                 // 精霊たち: 地球(下)へダイブ
                 for (let s of spirits) {
@@ -1921,51 +1921,283 @@
             }
         }
 
+        // --- Earth Phase (New) ---
+
+        let treePoints = [];
+        let singingIndex = -1;
+        let singingTimer = 0;
+        let whiteoutAlpha = 0;
+
         function startEarthPhase() {
             finalePhase = 'earth';
             finaleTimer = 0;
-            earthY = height + 400;
+            singingIndex = -1;
+            singingTimer = 0;
+            whiteoutAlpha = 0;
+
+            // Generate Tree Points
+            // 65% height
+            treePoints = generateTreePoints(width / 2, height, height * 0.65);
+
+            // Assign target positions to spirits
+            // Randomly shuffle points or just pick random unique ones
+            let availablePoints = [...treePoints];
+
+            for (let s of spirits) {
+                s.isShootingStar = true; // Use trail for falling
+                s.earthState = 'falling'; // falling, landed, singing, done
+
+                // Start from top, random X
+                s.pos = createVector(random(width * 0.2, width * 0.8), -random(100, 500));
+
+                // Target: A random point on the tree
+                if (availablePoints.length > 0) {
+                    let idx = floor(random(availablePoints.length));
+                    s.targetPos = availablePoints[idx].copy();
+                    availablePoints.splice(idx, 1);
+                } else {
+                    // Fallback if more spirits than points
+                    s.targetPos = createVector(width / 2 + random(-100, 100), height / 2 + random(-100, 100));
+                }
+
+                // Falling speed
+                s.fallSpeed = random(5, 10);
+                s.size = s.originalSize || s.size;
+            }
         }
 
-        function drawEarthReturn(timer, vol) {
-            background(220, 80, 5, 0.2); // 宇宙から水へ
+        function drawEarth(timer, vol) {
+            // 1. Background (Blue Sky)
+            // Gradient from top (Deep Blue) to bottom (Light Blue)
+            setGradient(0, 0, width, height, color(0, 80, 80), color(200, 60, 100)); // HSB
 
-            // 地球上昇
-            earthY = lerp(earthY, height / 2 + 200, 0.01);
-
-            fill(210, 80, 80); // 青い星
+            // 2. Ground (Green Earth)
             noStroke();
-            ellipse(width / 2, earthY, width * 1.5, width * 0.8);
+            fill(100, 70, 60); // Green
+            // Curved earth surface
+            ellipse(width / 2, height + width * 1.5, width * 3.5, width * 0.5); // Very large ellipse for curvature
 
-            // 大気
-            fill(200, 50, 100, 0.3);
-            ellipse(width / 2, earthY, width * 1.6, width * 0.9);
+            // 3. Draw Tree
+            drawTree(width / 2, height, height * 0.65);
 
-            // ホワイトアウト準備
-            if (timer > 500) {
-                let alpha = map(timer, 500, 600, 0, 1);
-                fill(0, 0, 100, alpha);
+            // 4. Update & Draw Spirits
+            let allLanded = true;
+
+            for (let i = 0; i < spirits.length; i++) {
+                let s = spirits[i];
+
+                if (s.earthState === 'falling') {
+                    allLanded = false;
+
+                    // Move towards target
+                    let dir = p5.Vector.sub(s.targetPos, s.pos);
+                    let d = dir.mag();
+
+                    if (d < 10) {
+                        s.earthState = 'landed';
+                        s.pos = s.targetPos.copy();
+                        s.isShootingStar = false; // Stop trail
+                    } else {
+                        dir.normalize();
+                        s.pos.add(dir.mult(s.fallSpeed));
+
+                        // Simple visual for falling spirit
+                        s.trail.push(s.pos.copy());
+                        if (s.trail.length > 5) s.trail.shift();
+                    }
+                }
+                else if (s.earthState === 'landed') {
+                    // Just sit there
+                    // Gentle sway?
+                    s.pos.x = s.targetPos.x + sin(frameCount * 0.05 + s.noiseOffset) * 2;
+                    s.pos.y = s.targetPos.y + cos(frameCount * 0.05 + s.noiseOffset) * 2;
+                }
+                else if (s.earthState === 'singing') {
+                    // Pulsate and glow
+                    s.size = (s.originalSize || 50) * (1.5 + sin(frameCount * 0.2) * 0.2);
+                    // Emit particles?
+                }
+
+                s.display();
+            }
+
+            // 5. Logic: Singing Sequence
+            if (allLanded && singingIndex === -1) {
+                // Start singing sequence
+                singingIndex = 0;
+                playSpiritSound(singingIndex);
+            }
+
+            if (singingIndex >= 0 && singingIndex < spirits.length) {
+                // Check if current sound finished (or timeout)
+                // We depend on callback or timer. 
+                // Let's use a timer for safety + visual duration
+                singingTimer++;
+
+                // Visual feedback for current singer
+                // (Handled in loop above via earthState='singing' check if we set it)
+
+                // If we want to ensure only one sings at a time visually:
+                spirits[singingIndex].earthState = 'singing';
+
+                // If duration passed (approx 2-3 sec per spirit) or sound ended logic?
+                // `playingSpirit` is global. if `playingSpirit` becomes null, it finished.
+                if (!playingSpirit && singingTimer > 60) {
+                    // Next
+                    spirits[singingIndex].earthState = 'landed'; // Reset to landed
+                    spirits[singingIndex].size = spirits[singingIndex].originalSize; // Reset size
+
+                    singingIndex++;
+                    singingTimer = 0;
+                    if (singingIndex < spirits.length) {
+                        playSpiritSound(singingIndex);
+                    }
+                }
+            }
+
+            // 6. Whiteout Transition
+            if (singingIndex >= spirits.length) {
+                // All done
+                whiteoutAlpha += 2; // Fade in white
+                if (whiteoutAlpha > 300) { // Wait a bit after full white
+                    endFinale();
+                }
+            }
+
+            // Draw Whiteout Overlay
+            if (whiteoutAlpha > 0) {
+                noStroke();
+                fill(0, 0, 100, map(whiteoutAlpha, 0, 255, 0, 1.0));
                 rect(0, 0, width, height);
             }
         }
 
+        function playSpiritSound(idx) {
+            if (idx >= 0 && idx < spirits.length) {
+                spirits[idx].playSound();
+            }
+        }
+
+        function setGradient(x, y, w, h, c1, c2) {
+            noFill();
+            // Up to down
+            for (let i = y; i <= y + h; i += 2) { // Step 2 for performance
+                let inter = map(i, y, y + h, 0, 1);
+                let c = lerpColor(c1, c2, inter);
+                stroke(c);
+                line(x, i, x + w, i);
+            }
+        }
+
+        // --- Tree Generation (Refined) ---
+        function generateTreePoints(cx, cy, totalHeight) {
+            let points = [];
+            // Use a deterministic random for consistent tree structure if needed, 
+            // but for now random is fine as it's generated once per phase start.
+
+            // Recursive function to generate points
+            function branch(x, y, len, angle, depth) {
+                let endX = x + cos(angle) * len;
+                let endY = y + sin(angle) * len;
+
+                if (depth === 0) {
+                    points.push(createVector(endX, endY));
+                    return;
+                }
+
+                // Branching
+                let subLen = len * 0.75; // Slower decay for fuller tree
+                let angleOffset = PI / 5;
+
+                // Deterministic branching for perfect alignment with visual tree
+                branch(endX, endY, subLen, angle - angleOffset, depth - 1);
+                branch(endX, endY, subLen, angle + angleOffset, depth - 1);
+            }
+
+            // Trunk
+            let startX = cx;
+            let startY = cy;
+            let trunkLen = totalHeight * 0.25;
+            let trunkEndY = startY - trunkLen;
+
+            // Start splitting
+            // Depth 6 = 64 tips. Sufficient for most users.
+            branch(startX, trunkEndY, trunkLen * 0.75, -PI / 2, 6);
+
+            return points;
+        }
+
+        function drawTree(cx, cy, totalHeight) {
+            push();
+            translate(cx, cy);
+
+            // Draw Trunk
+            stroke(60, 40, 30); // Dark Brown
+            strokeWeight(totalHeight * 0.04);
+            line(0, 0, 0, -totalHeight * 0.25);
+            translate(0, -totalHeight * 0.25);
+
+            // Recursive Branch Drawing
+            // Must strictly match generateTreePoints parameters
+            drawBranch(totalHeight * 0.25 * 0.75, -PI / 2, 6, totalHeight * 0.04);
+
+            pop();
+        }
+
+        function drawBranch(len, angle, depth, weight) {
+            if (depth === 0) return;
+
+            push();
+            rotate(angle + PI / 2); // Relative
+
+            strokeWeight(weight);
+            stroke(60, 40, 30);
+            line(0, 0, 0, -len);
+            translate(0, -len);
+
+            let subWeight = weight * 0.7;
+            let subLen = len * 0.75; // Match Generation
+            let angleOffset = PI / 5; // Match Generation
+
+            push();
+            drawBranch(subLen, -angleOffset, depth - 1, subWeight);
+            pop();
+
+            push();
+            drawBranch(subLen, angleOffset, depth - 1, subWeight);
+            pop();
+
+            pop();
+        }
+
         function endFinale() {
-            // おうちに帰還
-            // ★変更: 精霊を消さずに、画面内に戻す
             isFinale = false;
             finalePhase = 'idle';
             document.getElementById('btn-finale').style.backgroundColor = 'transparent';
             document.getElementById('btn-summon').classList.remove('hidden');
 
+            // Reset Spirits for Idle
             for (let s of spirits) {
                 s.isShootingStar = false;
                 s.isVisible = true;
                 s.trail = [];
-                // 通常の浮遊速度に戻す
-                s.vel = p5.Vector.random2D().mult(random(1, 3));
-                // 画面内にランダムに配置（お池に帰ってきた演出）
-                s.pos = createVector(random(width * 0.1, width * 0.9), random(height * 0.1, height * 0.9));
+                s.earthState = null; // Clear state
+                s.size = s.originalSize || s.size;
+
+                // Keep them where they are (on the tree) or float them?
+                // Requirement: "精霊が消えずに浮遊しているとしたい"
+                // Let's release them to float from their current positions
+
+                s.vel = p5.Vector.random2D().mult(random(0.5, 1.5));
+                // Ensure they are within screen
+                if (s.pos.x < 0) s.pos.x = 0;
+                if (s.pos.x > width) s.pos.x = width;
+                if (s.pos.y < 0) s.pos.y = 0;
+                if (s.pos.y > height) s.pos.y = height;
             }
+
+            // Clear any lingering whiteout/state
+            whiteoutAlpha = 0;
         }
 
         function resetSpiritsImpl() {
